@@ -1,12 +1,19 @@
 use std::sync::Arc;
 use wgpu::Surface;
 use wgpu::Instance;
+use wgpu::Adapter;
+use wgpu::Device;
+use wgpu::DeviceDescriptor;
+use wgpu::RequestAdapterOptionsBase;
+use wgpu::Queue;
 use winit::window::WindowId;
 use winit::window::Window;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowAttributes;
+
+use pollster::FutureExt;
 
 
 pub struct App {
@@ -16,6 +23,9 @@ pub struct App {
     pub window: Option<Arc<Window>>,
     pub surface: Option<Surface<'static>>,
     pub instance: Option<Instance>,
+    pub adapter: Option<Adapter>,
+    pub device: Option<Device>,
+    pub queue: Option<Queue>,
 }
 
 
@@ -27,6 +37,9 @@ impl Default for App {
             window: None,
             surface: None, 
             instance: None,
+            adapter: None,
+            device: None,
+            queue: None,
         }
     }
 }
@@ -46,7 +59,7 @@ impl ApplicationHandler for App {
 
         // actually make the window using the set attributes 
         // and wrap it in an Arc to allow shared ownership
-        let window: Arc<Window> = Arc::new(event_loop.create_window(window_attributes).unwrap());
+        let window: Arc<Window> = Arc::new(event_loop.create_window(window_attributes).expect("Failed to create window"));
         
         // store a clone of the Arc in the App state
         self.window = Some(window.clone());
@@ -56,9 +69,22 @@ impl ApplicationHandler for App {
         // initialise a wgpu surface with the instance to allow rendering to the window
         let surface: Surface<'_> = instance.create_surface(window).unwrap();
         
-        // store instance and surface in App state for later use
+        // initialise adapter options for the adapter
+        let adapter_options: RequestAdapterOptionsBase<&Surface<'_>> = wgpu::RequestAdapterOptions::default();
+        // initialise adapter
+        let adapter: wgpu::Adapter = instance.request_adapter(&adapter_options).block_on().expect("Failed to find a suitable GPU adapter");
+
+        // initialise device descriptor for device
+        let device_descriptor: DeviceDescriptor = DeviceDescriptor::default();
+        // initialise wgpu device to connect wgpu to users GPU
+        let (device , queue) = adapter.request_device(&device_descriptor).block_on().expect("Failed to find a suitable GPU device");
+
+        // store stuff for later use
         self.instance = Some(instance);
         self.surface = Some(surface);
+        self.adapter = Some(adapter);
+        self.device = Some(device);
+        self.queue = Some(queue);
     }
 
     // called upon any window specific event

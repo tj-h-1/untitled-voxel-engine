@@ -6,8 +6,11 @@ use crate::engine::App;
 
 fn main() {
 
+    // initialise the main event loop
     let event_loop: EventLoop<()> = EventLoop::new().unwrap();
-    let mut app = App::default();
+    // create empty App state
+    let mut app: App = App::default();
 
+    // starts the event loop and runs until CloseRequested
     event_loop.run_app(&mut app).unwrap();
 }
