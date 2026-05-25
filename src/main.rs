@@ -1,8 +1,8 @@
-mod engine;
+mod renderer;
 
 use winit::event_loop::EventLoop;
 
-use crate::engine::App;
+use crate::renderer::App;
 
 fn main() {
 

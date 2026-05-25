@@ -1,21 +1,29 @@
 use std::sync::Arc;
+
 use wgpu::Surface;
 use wgpu::Instance;
 use wgpu::Adapter;
 use wgpu::Device;
+use wgpu::Queue;
 use wgpu::DeviceDescriptor;
 use wgpu::RequestAdapterOptionsBase;
-use wgpu::Queue;
+use wgpu::SurfaceConfiguration;
+use wgpu::TextureFormat::Bgra8UnormSrgb;
+use wgpu::TextureUsages;
+use wgpu::PresentMode::Fifo;
+use wgpu::CompositeAlphaMode::Auto;
+
+use winit::dpi::LogicalSize;
 use winit::window::WindowId;
 use winit::window::Window;
-use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
+use winit::application::ApplicationHandler;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowAttributes;
 
 use pollster::FutureExt;
 
-
+#[derive(Default)]
 pub struct App {
     
     // Option<> is used because they dont exist until the resumed() emthod is called
@@ -28,21 +36,6 @@ pub struct App {
     pub queue: Option<Queue>,
 }
 
-
-impl Default for App {
-
-    // allows creation of empty App using App::default()
-    fn default() -> Self {
-        Self {
-            window: None,
-            surface: None, 
-            instance: None,
-            adapter: None,
-            device: None,
-            queue: None,
-        }
-    }
-}
 
 impl ApplicationHandler for App {
 
@@ -61,6 +54,9 @@ impl ApplicationHandler for App {
         // and wrap it in an Arc to allow shared ownership
         let window: Arc<Window> = Arc::new(event_loop.create_window(window_attributes).expect("Failed to create window"));
         
+        // used later in surface_config
+        let window_size = window.inner_size();
+
         // store a clone of the Arc in the App state
         self.window = Some(window.clone());
         
@@ -78,6 +74,20 @@ impl ApplicationHandler for App {
         let device_descriptor: DeviceDescriptor = DeviceDescriptor::default();
         // initialise wgpu device to connect wgpu to users GPU
         let (device , queue) = adapter.request_device(&device_descriptor).block_on().expect("Failed to find a suitable GPU device");
+
+
+        let surface_config: wgpu::wgt::SurfaceConfiguration<Vec<wgpu::TextureFormat>> = SurfaceConfiguration {
+            usage: TextureUsages::RENDER_ATTACHMENT,
+            format: Bgra8UnormSrgb,
+            width: window_size.width,
+            height: window_size.height,
+            present_mode: Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: Auto,
+            view_formats: (&[Bgra8UnormSrgb]).to_vec(),
+        }; 
+
+        surface.configure(&device, &surface_config);
 
         // store stuff for later use
         self.instance = Some(instance);
