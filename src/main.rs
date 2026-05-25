@@ -4,14 +4,10 @@ use winit::event_loop::EventLoop;
 
 use crate::engine::App;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() {
 
-    let event_loop: EventLoop<()> = EventLoop::new()?;
+    let event_loop: EventLoop<()> = EventLoop::new().unwrap();
+    let mut app = App::default();
 
-    // create state 
-    let mut app: App = App::default();
-
-    event_loop.run_app(&mut app)?;
-
-    Ok(())
+    event_loop.run_app(&mut app).unwrap();
 }
