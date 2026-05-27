@@ -24,6 +24,25 @@ use wgpu::RenderPassDescriptor;
 use wgpu::RenderPassColorAttachment;
 use wgpu::CommandBuffer;
 use wgpu::StoreOp;
+use wgpu::RenderPipeline;
+use wgpu::ShaderModuleDescriptor;
+use wgpu::ShaderSource;
+use wgpu::ShaderModule;
+use wgpu::PipelineLayout;
+use wgpu::PipelineLayoutDescriptor;
+use wgpu::VertexState;
+use wgpu::PipelineCompilationOptions;
+use wgpu::RenderPipelineDescriptor;
+use wgpu::FragmentState;
+use wgpu::ColorTargetState;
+use wgpu::BlendState;
+use wgpu::ColorWrites;
+use wgpu::PrimitiveState;
+use wgpu::PrimitiveTopology;
+use wgpu::Face;
+use wgpu::FrontFace;
+use wgpu::PolygonMode;
+use wgpu::MultisampleState;
 
 use winit::window::WindowId;
 use winit::window::Window;
@@ -48,6 +67,7 @@ pub struct App {
     pub queue: Option<Queue>,
     pub surface_config: Option<SurfaceConfiguration>,
     pub surface_caps: Option<SurfaceCapabilities>,
+    pub render_pipeline: Option<RenderPipeline>,
 }
 
 
@@ -93,7 +113,7 @@ impl ApplicationHandler for App {
         // initialise wgpu device to connect wgpu to users GPU
         let (device , queue) = adapter.request_device(&device_descriptor).block_on().expect("Failed to find a suitable GPU device");
 
-
+        // initialise surface configuration
         let surface_config: wgpu::wgt::SurfaceConfiguration<Vec<wgpu::TextureFormat>> = SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
             format: surface_caps.formats[0],
@@ -105,7 +125,60 @@ impl ApplicationHandler for App {
             view_formats: (&[TextureFormat::Bgra8UnormSrgb]).to_vec(),
         }; 
 
+        // apply the set surface configuration
         surface.configure(&device, &surface_config);
+
+        // define a shader module adn attach shader file
+        let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor { 
+            label: Some("Shader"), 
+            source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()), 
+        });
+
+        // initialise shader pipeline layout
+        let render_pipeline_layout: PipelineLayout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("Render Pipeline Layout"),
+            bind_group_layouts: &[],
+            immediate_size: 0,
+        });
+
+        // define the render pipeline
+        let render_pipeline: RenderPipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("Render Pipeline"),
+            layout: Some(&render_pipeline_layout),
+            vertex: VertexState { 
+                module: &shader, 
+                entry_point: Some("vs_main"), 
+                compilation_options: PipelineCompilationOptions::default(), 
+                buffers: &[],
+            },
+            fragment: Some(FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: PipelineCompilationOptions::default(),
+                targets: &[Some(ColorTargetState {
+                    format: surface_config.format, 
+                    blend: Some(BlendState::REPLACE),
+                    write_mask: ColorWrites::ALL,
+                })],
+            }),
+            primitive: PrimitiveState { 
+                topology: PrimitiveTopology::TriangleList, 
+                strip_index_format: None, 
+                front_face: FrontFace::Ccw, 
+                cull_mode: Some(Face::Back), 
+                unclipped_depth: false, 
+                polygon_mode: PolygonMode::Fill, 
+                conservative: false, 
+            },
+            depth_stencil: None,
+            multisample: MultisampleState {
+                count: 1,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
+            multiview_mask: None,
+            cache: None,
+        });
 
         // store stuff for later use
         self.instance = Some(instance);
@@ -114,6 +187,8 @@ impl ApplicationHandler for App {
         self.device = Some(device);
         self.queue = Some(queue);
         self.surface_caps = Some(surface_caps);
+        self.surface_config = Some(surface_config);
+        self.render_pipeline = Some(render_pipeline);
     }
 
     
@@ -166,7 +241,7 @@ impl ApplicationHandler for App {
                     .create_command_encoder(&CommandEncoderDescriptor::default());
                 
                 // initialise the render pass so a color can be rendered to the screen every frame
-                let render_pass: RenderPass<'_> = encoder.begin_render_pass(&RenderPassDescriptor{
+                let mut render_pass: RenderPass<'_> = encoder.begin_render_pass(&RenderPassDescriptor{
 
                     label: Some("Render Pass"),
                     color_attachments: &[Some(RenderPassColorAttachment {
@@ -189,15 +264,19 @@ impl ApplicationHandler for App {
                     multiview_mask: None,
                 });
 
-                // drop the borrwo of render_pass
+                // set the pipeline to the one thats defined
+                render_pass.set_pipeline(&self.render_pipeline.as_ref().expect("Cannot find render_pipeline"));
+                // call a draw to draw the vertices in the vertex buffer
+                render_pass.draw(0..3, 0..1);
+
+                // drop the borrow of render_pass
                 drop(render_pass);
                 // create the command buffer to send to the gpu
                 let command_buffer: CommandBuffer = encoder.finish();
-                // submit the buffer && present the frame
+                // submit the buffer && present the built frame
                 self.queue.as_ref().expect("Cannot find queue").submit(std::iter::once(command_buffer));
                 frame.present();
-                
-
+                self.window.as_ref().expect("Cannot find window").request_redraw();
             }
             // ignore anything else
             _ => {}

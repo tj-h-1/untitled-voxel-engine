@@ -11,6 +11,6 @@ fn main() {
     // create empty App state
     let mut app: App = App::default();
 
-    // starts the event loop and runs until CloseRequested
+    // start the event loop and runs until CloseRequested
     event_loop.run_app(&mut app).unwrap();
 }
