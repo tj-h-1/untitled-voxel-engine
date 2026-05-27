@@ -150,6 +150,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::RedrawRequested => {
                 // event is handled
+                // initialise the frame that is being built
                 let frame: SurfaceTexture = match self.surface.as_ref().expect("Could not find surface")
                     .get_current_texture() {
                         Ok(frame) => frame,
@@ -158,10 +159,13 @@ impl ApplicationHandler for App {
                         }
                 };
 
+                // initialise the view to the frame
                 let view: TextureView = frame.texture.create_view(&TextureViewDescriptor::default());
+                // initialise a command encoder to encode gpu commands
                 let mut encoder: CommandEncoder = self.device.as_ref().expect("Cannot find device")
                     .create_command_encoder(&CommandEncoderDescriptor::default());
                 
+                // initialise the render pass so a color can be rendered to the screen every frame
                 let render_pass: RenderPass<'_> = encoder.begin_render_pass(&RenderPassDescriptor{
 
                     label: Some("Render Pass"),
@@ -185,8 +189,11 @@ impl ApplicationHandler for App {
                     multiview_mask: None,
                 });
 
+                // drop the borrwo of render_pass
                 drop(render_pass);
+                // create the command buffer to send to the gpu
                 let command_buffer: CommandBuffer = encoder.finish();
+                // submit the buffer && present the frame
                 self.queue.as_ref().expect("Cannot find queue").submit(std::iter::once(command_buffer));
                 frame.present();
                 
