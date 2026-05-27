@@ -8,12 +8,23 @@ use wgpu::Queue;
 use wgpu::DeviceDescriptor;
 use wgpu::RequestAdapterOptionsBase;
 use wgpu::SurfaceConfiguration;
-use wgpu::TextureFormat::Bgra8UnormSrgb;
+use wgpu::SurfaceCapabilities;
+use wgpu::SurfaceTexture;
+use wgpu::TextureFormat;
 use wgpu::TextureUsages;
+use wgpu::TextureView;
+use wgpu::TextureViewDescriptor;
 use wgpu::PresentMode::Fifo;
 use wgpu::CompositeAlphaMode::Auto;
+use wgpu::RequestAdapterOptions;
+use wgpu::CommandEncoder;
+use wgpu::CommandEncoderDescriptor;
+use wgpu::RenderPass;
+use wgpu::RenderPassDescriptor;
+use wgpu::RenderPassColorAttachment;
+use wgpu::CommandBuffer;
+use wgpu::StoreOp;
 
-use winit::dpi::LogicalSize;
 use winit::window::WindowId;
 use winit::window::Window;
 use winit::event::WindowEvent;
@@ -24,6 +35,7 @@ use winit::window::WindowAttributes;
 use pollster::FutureExt;
 
 #[derive(Default)]
+
 pub struct App {
     
     // Option<> is used because they dont exist until the resumed() emthod is called
@@ -34,6 +46,8 @@ pub struct App {
     pub adapter: Option<Adapter>,
     pub device: Option<Device>,
     pub queue: Option<Queue>,
+    pub surface_config: Option<SurfaceConfiguration>,
+    pub surface_caps: Option<SurfaceCapabilities>,
 }
 
 
@@ -55,7 +69,7 @@ impl ApplicationHandler for App {
         let window: Arc<Window> = Arc::new(event_loop.create_window(window_attributes).expect("Failed to create window"));
         
         // used later in surface_config
-        let window_size = window.inner_size();
+        let window_size: winit::dpi::PhysicalSize<u32> = window.inner_size();
 
         // store a clone of the Arc in the App state
         self.window = Some(window.clone());
@@ -64,11 +78,15 @@ impl ApplicationHandler for App {
         let instance: Instance = Instance::default();
         // initialise a wgpu surface with the instance to allow rendering to the window
         let surface: Surface<'_> = instance.create_surface(window).unwrap();
+
         
         // initialise adapter options for the adapter
-        let adapter_options: RequestAdapterOptionsBase<&Surface<'_>> = wgpu::RequestAdapterOptions::default();
+        let adapter_options: RequestAdapterOptionsBase<&Surface<'_>> = RequestAdapterOptions::default();
         // initialise adapter
-        let adapter: wgpu::Adapter = instance.request_adapter(&adapter_options).block_on().expect("Failed to find a suitable GPU adapter");
+        let adapter: Adapter = instance.request_adapter(&adapter_options).block_on().expect("Failed to find a suitable GPU adapter");
+
+        // grab surface capabilities for later use in surface_config
+        let surface_caps: SurfaceCapabilities = surface.get_capabilities(&adapter);
 
         // initialise device descriptor for device
         let device_descriptor: DeviceDescriptor = DeviceDescriptor::default();
@@ -78,13 +96,13 @@ impl ApplicationHandler for App {
 
         let surface_config: wgpu::wgt::SurfaceConfiguration<Vec<wgpu::TextureFormat>> = SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,
-            format: Bgra8UnormSrgb,
+            format: surface_caps.formats[0],
             width: window_size.width,
             height: window_size.height,
             present_mode: Fifo,
             desired_maximum_frame_latency: 2,
             alpha_mode: Auto,
-            view_formats: (&[Bgra8UnormSrgb]).to_vec(),
+            view_formats: (&[TextureFormat::Bgra8UnormSrgb]).to_vec(),
         }; 
 
         surface.configure(&device, &surface_config);
@@ -95,8 +113,10 @@ impl ApplicationHandler for App {
         self.adapter = Some(adapter);
         self.device = Some(device);
         self.queue = Some(queue);
+        self.surface_caps = Some(surface_caps);
     }
 
+    
     // called upon any window specific event
     // e.g. CloseRequested happens when the close or 'X' button is pressed in the window
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) {
@@ -106,6 +126,71 @@ impl ApplicationHandler for App {
                 // event is handled
                 println!("Event: CloseRequested; Closing Engine.");
                 event_loop.exit();
+            }
+            WindowEvent::Resized(new_size) => {
+                //event is handled
+                if new_size.width > 0 && new_size.height > 0 {
+
+                    self.surface_config = Some(SurfaceConfiguration {
+                        usage: TextureUsages::RENDER_ATTACHMENT,
+                        format: self.surface_caps.as_ref().expect("Cannot find Surface Capabilities").formats[0],
+                        width: new_size.width,
+                        height: new_size.height,
+                        present_mode: Fifo,
+                        desired_maximum_frame_latency: 2,
+                        alpha_mode: Auto,
+                        view_formats: (&[TextureFormat::Bgra8UnormSrgb]).to_vec(),
+                    }); 
+
+                    self.surface.as_ref().expect("Cannot find surface").configure(
+                        &self.device.as_ref().expect("Cannot find device"), 
+                        &self.surface_config.as_ref().expect("Cannot find surface_config")
+                    );
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                // event is handled
+                let frame: SurfaceTexture = match self.surface.as_ref().expect("Could not find surface")
+                    .get_current_texture() {
+                        Ok(frame) => frame,
+                        Err(_) => {
+                            return
+                        }
+                };
+
+                let view: TextureView = frame.texture.create_view(&TextureViewDescriptor::default());
+                let mut encoder: CommandEncoder = self.device.as_ref().expect("Cannot find device")
+                    .create_command_encoder(&CommandEncoderDescriptor::default());
+                
+                let render_pass: RenderPass<'_> = encoder.begin_render_pass(&RenderPassDescriptor{
+
+                    label: Some("Render Pass"),
+                    color_attachments: &[Some(RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color { 
+                                    r: 0.3, 
+                                    g: 0.1, 
+                                    b: 0.3, 
+                                    a: 1.0 
+                                }),
+                                store: StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+
+                drop(render_pass);
+                let command_buffer: CommandBuffer = encoder.finish();
+                self.queue.as_ref().expect("Cannot find queue").submit(std::iter::once(command_buffer));
+                frame.present();
+                
+
             }
             // ignore anything else
             _ => {}
