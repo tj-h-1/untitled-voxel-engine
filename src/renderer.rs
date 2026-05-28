@@ -3,6 +3,7 @@ use std::mem::size_of;
 
 use bytemuck::cast_slice;
 
+use glam::Vec3;
 use wgpu::BufferAddress;
 use wgpu::BufferUsages;
 use wgpu::Surface;
@@ -69,6 +70,7 @@ use pollster::FutureExt;
 use crate::vertex::Vertex;
 use crate::vertex::VERTICES;
 use crate::vertex::INDICES;
+use crate::camera::Camera;
 
 #[derive(Default)]
 
@@ -80,6 +82,7 @@ pub struct App {
 
 pub struct RenderState {
 
+    camera: Camera,
     render_pipeline: RenderPipeline,
     index_buffer: Buffer,
     vertex_buffer: Buffer,
@@ -237,7 +240,15 @@ impl ApplicationHandler for App {
             cache: None,
         });
 
-
+        let camera: Camera = Camera {
+            pos: Vec3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            pitch: 0.0,
+            yaw: 0.0,
+        };
 
         // store stuff for later use
         self.state = Some(RenderState { 
@@ -249,6 +260,7 @@ impl ApplicationHandler for App {
             render_pipeline,
             vertex_buffer,
             index_buffer,
+            camera,
         })
     }
 

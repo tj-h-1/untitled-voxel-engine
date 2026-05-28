@@ -1,5 +1,6 @@
 mod renderer;
 mod vertex;
+mod camera;
 
 use winit::event_loop::EventLoop;
 
