@@ -57,7 +57,7 @@ use pollster::FutureExt;
 
 pub struct App {
     
-    // Option<> is used because they dont exist until the resumed() emthod is called
+    // Option<> is used because they dont exist until the resumed() method is called
     // Arc<> is used so that it can be shared with the surface
     pub window: Option<Arc<Window>>,
     pub surface: Option<Surface<'static>>,
@@ -82,7 +82,7 @@ impl ApplicationHandler for App {
         }
 
         // set default window attributes
-        let window_attributes: WindowAttributes = WindowAttributes::default();
+        let window_attributes: WindowAttributes = WindowAttributes::default().with_title("Untitled Voxel Engine");
 
         // actually make the window using the set attributes 
         // and wrap it in an Arc to allow shared ownership
@@ -128,7 +128,7 @@ impl ApplicationHandler for App {
         // apply the set surface configuration
         surface.configure(&device, &surface_config);
 
-        // define a shader module adn attach shader file
+        // define a shader module and attach shader file
         let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor { 
             label: Some("Shader"), 
             source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()), 
@@ -271,7 +271,7 @@ impl ApplicationHandler for App {
 
                 // drop the borrow of render_pass
                 drop(render_pass);
-                // create the command buffer to send to the gpu
+
                 let command_buffer: CommandBuffer = encoder.finish();
                 // submit the buffer && present the built frame
                 self.queue.as_ref().expect("Cannot find queue").submit(std::iter::once(command_buffer));
