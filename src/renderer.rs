@@ -55,6 +55,7 @@ use wgpu::util::DeviceExt;
 use wgpu::Buffer;
 use wgpu::VertexStepMode;
 use wgpu::VertexFormat;
+use wgpu::IndexFormat;
 
 use winit::window::WindowId;
 use winit::window::Window;
@@ -67,6 +68,7 @@ use pollster::FutureExt;
 
 use crate::vertex::Vertex;
 use crate::vertex::VERTICES;
+use crate::vertex::INDICES;
 
 #[derive(Default)]
 
@@ -79,6 +81,7 @@ pub struct App {
 pub struct RenderState {
 
     render_pipeline: RenderPipeline,
+    index_buffer: Buffer,
     vertex_buffer: Buffer,
     surface_config: SurfaceConfiguration,
     queue: Queue,
@@ -145,7 +148,7 @@ impl ApplicationHandler for App {
         surface.configure(&device, &surface_config);
         
 
-        // --- Rendering Pipeline ---
+        // --- Rendering Pipeline initialisation ---
 
         // define a shader module and attach shader file
         let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor { 
@@ -173,10 +176,17 @@ impl ApplicationHandler for App {
 
         };
 
+        // initialise index buffer 
+        let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor { 
+            label: Some("Index Buffer"), 
+            contents: cast_slice(&INDICES), 
+            usage: BufferUsages::INDEX, 
+        });
+
         // initialise vertex buffer
         let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor {
             label: Some("Vertex Buffer"),
-            contents: cast_slice(VERTICES),
+            contents: cast_slice(&VERTICES),
             usage: BufferUsages::VERTEX,
         });
 
@@ -238,6 +248,7 @@ impl ApplicationHandler for App {
             surface_config, 
             render_pipeline,
             vertex_buffer,
+            index_buffer,
         })
     }
 
@@ -298,9 +309,9 @@ impl ApplicationHandler for App {
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color { 
-                                    r: 0.3, 
-                                    g: 0.1, 
+                            load: wgpu::LoadOp::Clear(wgpu::Color { // background color
+                                    r: 0.1, 
+                                    g: 0.2, 
                                     b: 0.3, 
                                     a: 1.0 
                                 }),
@@ -315,10 +326,11 @@ impl ApplicationHandler for App {
 
                 // set the pipeline to the one thats defined
                 render_pass.set_pipeline(&state.render_pipeline);
-                //set the vertes buffer to the defined vertex_buffer
+                //set the vertex and index buffers to their defined buffers
                 render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
+                render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint16);
                 // call a draw to draw the vertices in the vertex buffer
-                render_pass.draw(0..3, 0..1);
+                render_pass.draw_indexed(0..6, 0, 0..1);
 
                 // drop the borrow of render_pass
                 drop(render_pass);
