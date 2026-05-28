@@ -57,30 +57,33 @@ use pollster::FutureExt;
 
 pub struct App {
     
-    // Option<> is used because they dont exist until the resumed() method is called
-    // Arc<> is used so that it can be shared with the surface
-    pub window: Option<Arc<Window>>,
-    pub surface: Option<Surface<'static>>,
-    pub instance: Option<Instance>,
-    pub adapter: Option<Adapter>,
-    pub device: Option<Device>,
-    pub queue: Option<Queue>,
-    pub surface_config: Option<SurfaceConfiguration>,
-    pub surface_caps: Option<SurfaceCapabilities>,
-    pub render_pipeline: Option<RenderPipeline>,
+    // Option<> is used because it doesnt exist until the resumed() method is called
+    state: Option<RenderState>
 }
 
+pub struct RenderState {
+
+    // Arc<> is used so that it can be shared with the surface
+    window: Arc<Window>,
+    surface: Surface<'static>,
+    device: Device,
+    queue: Queue,
+    surface_config: SurfaceConfiguration,
+    render_pipeline: RenderPipeline,
+}
 
 impl ApplicationHandler for App {
 
     // called when window creation is needed
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         
-        // check if window already exists and return early if it does
-        if self.window.is_some() {
+        // --- Window and GPU initialisation ---
+
+        // check if state is initialised, return early if its not
+        if self.state.is_some()  {
             return;
         }
-
+            
         // set default window attributes
         let window_attributes: WindowAttributes = WindowAttributes::default().with_title("Untitled Voxel Engine");
 
@@ -91,13 +94,10 @@ impl ApplicationHandler for App {
         // used later in surface_config
         let window_size: winit::dpi::PhysicalSize<u32> = window.inner_size();
 
-        // store a clone of the Arc in the App state
-        self.window = Some(window.clone());
-        
         // initialise a wgpu instance with default options
         let instance: Instance = Instance::default();
         // initialise a wgpu surface with the instance to allow rendering to the window
-        let surface: Surface<'_> = instance.create_surface(window).unwrap();
+        let surface: Surface<'static> = instance.create_surface(window.clone()).unwrap();
 
         
         // initialise adapter options for the adapter
@@ -122,11 +122,14 @@ impl ApplicationHandler for App {
             present_mode: Fifo,
             desired_maximum_frame_latency: 2,
             alpha_mode: Auto,
-            view_formats: (&[TextureFormat::Bgra8UnormSrgb]).to_vec(),
+            view_formats: vec![],
         }; 
 
         // apply the set surface configuration
         surface.configure(&device, &surface_config);
+        
+
+        // --- Rendering Pipeline ---
 
         // define a shader module and attach shader file
         let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor { 
@@ -134,7 +137,7 @@ impl ApplicationHandler for App {
             source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()), 
         });
 
-        // initialise shader pipeline layout
+        // initialise render pipeline layout
         let render_pipeline_layout: PipelineLayout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Render Pipeline Layout"),
             bind_group_layouts: &[],
@@ -181,14 +184,14 @@ impl ApplicationHandler for App {
         });
 
         // store stuff for later use
-        self.instance = Some(instance);
-        self.surface = Some(surface);
-        self.adapter = Some(adapter);
-        self.device = Some(device);
-        self.queue = Some(queue);
-        self.surface_caps = Some(surface_caps);
-        self.surface_config = Some(surface_config);
-        self.render_pipeline = Some(render_pipeline);
+        self.state = Some(RenderState { 
+            window,
+            surface, 
+            device, 
+            queue, 
+            surface_config, 
+            render_pipeline 
+        })
     }
 
     
@@ -196,48 +199,42 @@ impl ApplicationHandler for App {
     // e.g. CloseRequested happens when the close or 'X' button is pressed in the window
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) {
 
+        // initialise render state
+        let state: &mut RenderState = self.state.as_mut().expect("Not initialised");
+
+        // event handling
         match event {
             WindowEvent::CloseRequested => {
-                // event is handled
+                
                 println!("Event: CloseRequested; Closing Engine.");
                 event_loop.exit();
             }
             WindowEvent::Resized(new_size) => {
-                //event is handled
+                
                 if new_size.width > 0 && new_size.height > 0 {
+                    // redefine a new surface_config with only the new height and width
+                    let surface_config: &mut wgpu::wgt::SurfaceConfiguration<Vec<TextureFormat>> = 
+                    &mut state.surface_config;
 
-                    self.surface_config = Some(SurfaceConfiguration {
-                        usage: TextureUsages::RENDER_ATTACHMENT,
-                        format: self.surface_caps.as_ref().expect("Cannot find Surface Capabilities").formats[0],
-                        width: new_size.width,
-                        height: new_size.height,
-                        present_mode: Fifo,
-                        desired_maximum_frame_latency: 2,
-                        alpha_mode: Auto,
-                        view_formats: (&[TextureFormat::Bgra8UnormSrgb]).to_vec(),
-                    }); 
+                    surface_config.height = new_size.height;
+                    surface_config.width = new_size.width;
 
-                    self.surface.as_ref().expect("Cannot find surface").configure(
-                        &self.device.as_ref().expect("Cannot find device"), 
-                        &self.surface_config.as_ref().expect("Cannot find surface_config")
+                    // apply surface config
+                    state.surface.configure(
+                        &state.device, 
+                        &state.surface_config,
                     );
                 }
             }
             WindowEvent::RedrawRequested => {
-                // event is handled
+                
                 // initialise the frame that is being built
-                let frame: SurfaceTexture = match self.surface.as_ref().expect("Could not find surface")
-                    .get_current_texture() {
-                        Ok(frame) => frame,
-                        Err(_) => {
-                            return
-                        }
-                };
+                let frame: SurfaceTexture = state.surface.get_current_texture().expect("surface should be initialised");
 
                 // initialise the view to the frame
                 let view: TextureView = frame.texture.create_view(&TextureViewDescriptor::default());
                 // initialise a command encoder to encode gpu commands
-                let mut encoder: CommandEncoder = self.device.as_ref().expect("Cannot find device")
+                let mut encoder: CommandEncoder = state.device
                     .create_command_encoder(&CommandEncoderDescriptor::default());
                 
                 // initialise the render pass so a color can be rendered to the screen every frame
@@ -265,7 +262,7 @@ impl ApplicationHandler for App {
                 });
 
                 // set the pipeline to the one thats defined
-                render_pass.set_pipeline(&self.render_pipeline.as_ref().expect("Cannot find render_pipeline"));
+                render_pass.set_pipeline(&state.render_pipeline);
                 // call a draw to draw the vertices in the vertex buffer
                 render_pass.draw(0..3, 0..1);
 
@@ -274,9 +271,9 @@ impl ApplicationHandler for App {
 
                 let command_buffer: CommandBuffer = encoder.finish();
                 // submit the buffer && present the built frame
-                self.queue.as_ref().expect("Cannot find queue").submit(std::iter::once(command_buffer));
+                state.queue.submit(std::iter::once(command_buffer));
                 frame.present();
-                self.window.as_ref().expect("Cannot find window").request_redraw();
+                state.window.request_redraw();
             }
             // ignore anything else
             _ => {}
