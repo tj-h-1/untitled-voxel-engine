@@ -1,5 +1,5 @@
-# crappy-voxel-engine-CVE
-a literally crappy voxel engine i built in rust.
+# untitled-voxel-engine-CVE
+a voxel engine i built in rust.
 
-my goal for this project was to learn rust, aswell as the fundamentals of graphics programming as a whole.
-learning algorithm optimisation is also a skill that i hope to develop as i build this engine.
+my goal for this project is to learn rust, aswell as the fundamentals of graphics programming as a whole, like interfacing with the gpu, shaders, as well as concepts like rasterisation, mesh generation, and culling.
+learning algorithm optimisation and multithreading are also skills that i hope to develop as i build this engine.
