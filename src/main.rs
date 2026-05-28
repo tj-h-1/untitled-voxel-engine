@@ -1,8 +1,11 @@
 mod renderer;
+mod vertex;
 
 use winit::event_loop::EventLoop;
 
 use crate::renderer::App;
+
+
 
 fn main() {
 

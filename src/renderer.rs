@@ -1,5 +1,10 @@
 use std::sync::Arc;
+use std::mem::size_of;
 
+use bytemuck::cast_slice;
+
+use wgpu::BufferAddress;
+use wgpu::BufferUsages;
 use wgpu::Surface;
 use wgpu::Instance;
 use wgpu::Adapter;
@@ -30,6 +35,8 @@ use wgpu::ShaderSource;
 use wgpu::ShaderModule;
 use wgpu::PipelineLayout;
 use wgpu::PipelineLayoutDescriptor;
+use wgpu::VertexAttribute;
+use wgpu::VertexBufferLayout;
 use wgpu::VertexState;
 use wgpu::PipelineCompilationOptions;
 use wgpu::RenderPipelineDescriptor;
@@ -43,6 +50,11 @@ use wgpu::Face;
 use wgpu::FrontFace;
 use wgpu::PolygonMode;
 use wgpu::MultisampleState;
+use wgpu::util::BufferInitDescriptor;
+use wgpu::util::DeviceExt;
+use wgpu::Buffer;
+use wgpu::VertexStepMode;
+use wgpu::VertexFormat;
 
 use winit::window::WindowId;
 use winit::window::Window;
@@ -52,6 +64,9 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowAttributes;
 
 use pollster::FutureExt;
+
+use crate::vertex::Vertex;
+use crate::vertex::VERTICES;
 
 #[derive(Default)]
 
@@ -63,13 +78,14 @@ pub struct App {
 
 pub struct RenderState {
 
+    render_pipeline: RenderPipeline,
+    vertex_buffer: Buffer,
+    surface_config: SurfaceConfiguration,
+    queue: Queue,
+    device: Device,
+    surface: Surface<'static>,
     // Arc<> is used so that it can be shared with the surface
     window: Arc<Window>,
-    surface: Surface<'static>,
-    device: Device,
-    queue: Queue,
-    surface_config: SurfaceConfiguration,
-    render_pipeline: RenderPipeline,
 }
 
 impl ApplicationHandler for App {
@@ -137,6 +153,34 @@ impl ApplicationHandler for App {
             source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()), 
         });
 
+        // initialise a vertex buffer layout
+        let vertex_buffer_layout: VertexBufferLayout<'_> = VertexBufferLayout {
+            array_stride: size_of::<Vertex>() as BufferAddress,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &[
+                VertexAttribute {
+                    format: VertexFormat::Float32x3,
+                    offset: 0,
+                    shader_location: 0,
+                },
+
+                VertexAttribute {
+                    format: VertexFormat::Float32x3,
+                    offset: size_of::<[f32; 3]>() as BufferAddress,
+                    shader_location: 1,
+                },
+            ]
+
+        };
+
+        // initialise vertex buffer
+        let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Vertex Buffer"),
+            contents: cast_slice(VERTICES),
+            usage: BufferUsages::VERTEX,
+        });
+
+
         // initialise render pipeline layout
         let render_pipeline_layout: PipelineLayout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Render Pipeline Layout"),
@@ -152,7 +196,7 @@ impl ApplicationHandler for App {
                 module: &shader, 
                 entry_point: Some("vs_main"), 
                 compilation_options: PipelineCompilationOptions::default(), 
-                buffers: &[],
+                buffers: &[vertex_buffer_layout],
             },
             fragment: Some(FragmentState {
                 module: &shader,
@@ -183,6 +227,8 @@ impl ApplicationHandler for App {
             cache: None,
         });
 
+
+
         // store stuff for later use
         self.state = Some(RenderState { 
             window,
@@ -190,7 +236,8 @@ impl ApplicationHandler for App {
             device, 
             queue, 
             surface_config, 
-            render_pipeline 
+            render_pipeline,
+            vertex_buffer,
         })
     }
 
@@ -198,6 +245,11 @@ impl ApplicationHandler for App {
     // called upon any window specific event
     // e.g. CloseRequested happens when the close or 'X' button is pressed in the window
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) {
+
+
+        if self.state.is_none()  {
+            return;
+        }
 
         // initialise render state
         let state: &mut RenderState = self.state.as_mut().expect("Not initialised");
@@ -263,6 +315,8 @@ impl ApplicationHandler for App {
 
                 // set the pipeline to the one thats defined
                 render_pass.set_pipeline(&state.render_pipeline);
+                //set the vertes buffer to the defined vertex_buffer
+                render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
                 // call a draw to draw the vertices in the vertex buffer
                 render_pass.draw(0..3, 0..1);
 
