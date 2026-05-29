@@ -68,6 +68,7 @@ use wgpu::BindGroupLayoutDescriptor;
 use wgpu::BindGroupLayoutEntry;
 
 use winit::application::ApplicationHandler;
+use winit::event::DeviceEvent;
 use winit::event::ElementState;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
@@ -76,6 +77,7 @@ use winit::window::Window;
 use winit::window::WindowAttributes;
 use winit::window::WindowId;
 use winit::keyboard::PhysicalKey;
+use winit::window::CursorGrabMode;
 
 use pollster::FutureExt;
 
@@ -99,6 +101,7 @@ pub struct App {
 
 pub struct RenderState {
 
+    sensitivity: f32,
     speed: f32,
     move_keys: MoveKeys,
 
@@ -324,6 +327,9 @@ impl ApplicationHandler for App {
                 cache: None,
             });
 
+        // grab cursor for looking around in 3d space
+        window.set_cursor_grab(CursorGrabMode::Locked);
+        window.set_cursor_visible(true);
 
         // initialise last frame for fps calculations
         let last_frame: Instant = Instant::now();
@@ -334,6 +340,7 @@ impl ApplicationHandler for App {
         // initialise move_keys
         let move_keys: MoveKeys = MoveKeys::new();
         let speed: f32 = 5.0;
+        let sensitivity: f32 = 0.003;
 
         // store stuff for later use
         self.state = Some(RenderState {
@@ -357,6 +364,7 @@ impl ApplicationHandler for App {
 
             move_keys,
             speed,
+            sensitivity,
         })
     }
 
@@ -523,6 +531,33 @@ impl ApplicationHandler for App {
                 state.window.request_redraw();
             }
             // ignore anything else
+            _ => {}
+        }
+    }
+
+    fn device_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        device_id: winit::event::DeviceId,
+        event: DeviceEvent,
+    )
+    {
+        if self.state.is_none() {
+            return;
+        }
+
+        // initialise render state
+        let state: &mut RenderState = self.state.as_mut().expect("Not initialised");
+
+        match event{
+            DeviceEvent::MouseMotion { delta: (dx, dy)} => {
+                
+                state.camera.yaw += dx as f32 * state.sensitivity;
+                state.camera.pitch += -dy as f32 * state.sensitivity;
+
+                state.camera.pitch.clamp(5.0, 85.0);
+            }
+
             _ => {}
         }
     }
