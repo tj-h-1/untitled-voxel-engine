@@ -1,5 +1,7 @@
 use std::mem::size_of;
 use std::sync::Arc;
+use std::time::Instant;
+use std::time::Duration;
 
 use bytemuck::cast_slice;
 
@@ -66,11 +68,14 @@ use wgpu::BindGroupLayoutDescriptor;
 use wgpu::BindGroupLayoutEntry;
 
 use winit::application::ApplicationHandler;
+use winit::event::ElementState;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::KeyCode;
 use winit::window::Window;
 use winit::window::WindowAttributes;
 use winit::window::WindowId;
+use winit::keyboard::PhysicalKey;
 
 use pollster::FutureExt;
 
@@ -78,9 +83,12 @@ use glam::Vec3;
 
 use crate::camera::Camera;
 use crate::camera::CameraUniform;
+
 use crate::vertex::INDICES;
 use crate::vertex::VERTICES;
 use crate::vertex::Vertex;
+
+use crate::input::MoveKeys;
 
 #[derive(Default)]
 
@@ -91,8 +99,15 @@ pub struct App {
 
 pub struct RenderState {
 
+    speed: f32,
+    move_keys: MoveKeys,
+
+    fps_count: i32,
+    fps_timer: f32,
+    last_frame: Instant,
+    dtime: f32,
+
     bind_group: BindGroup,
-    bind_group_layout: BindGroupLayout,
     uniform_buffer: Buffer,
     camera_uniform: CameraUniform,
     camera: Camera,
@@ -119,7 +134,7 @@ impl ApplicationHandler for App {
 
         // set default window attributes
         let window_attributes: WindowAttributes =
-            WindowAttributes::default().with_title("Untitled Voxel Engine");
+            WindowAttributes::default().with_title("Untitled Voxel Engine - FPS: ---");
 
         // actually make the window using the set attributes
         // and wrap it in an Arc to allow shared ownership
@@ -218,7 +233,7 @@ impl ApplicationHandler for App {
             pos: Vec3 {
                 x: 0.0,
                 y: 0.0,
-                z: 1.0,
+                z: 3.0,
             },
             pitch: 0.0,
             yaw: 0.0,
@@ -309,6 +324,17 @@ impl ApplicationHandler for App {
                 cache: None,
             });
 
+
+        // initialise last frame for fps calculations
+        let last_frame: Instant = Instant::now();
+        let fps_timer: f32 = Duration::ZERO.as_secs_f32();
+        let fps_count: i32 = 0;
+        let dtime: f32 = Duration::ZERO.as_secs_f32();
+
+        // initialise move_keys
+        let move_keys: MoveKeys = MoveKeys::new();
+        let speed: f32 = 5.0;
+
         // store stuff for later use
         self.state = Some(RenderState {
             window,
@@ -322,8 +348,15 @@ impl ApplicationHandler for App {
             camera,
             camera_uniform,
             uniform_buffer,
-            bind_group_layout,
             bind_group,
+
+            last_frame,
+            fps_timer,
+            fps_count,
+            dtime,
+
+            move_keys,
+            speed,
         })
     }
 
@@ -365,7 +398,60 @@ impl ApplicationHandler for App {
                         .configure(&state.device, &state.surface_config);
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } => {
+                let pressed: bool = match event.state {
+                    ElementState::Pressed => true,
+                    ElementState::Released => false,
+                };
+            
+                match event.physical_key {
+                    PhysicalKey::Code(KeyCode::KeyW) => state.move_keys.w_press = pressed,
+                    PhysicalKey::Code(KeyCode::KeyA) => state.move_keys.a_press = pressed,
+                    PhysicalKey::Code(KeyCode::KeyS) => state.move_keys.s_press = pressed,
+                    PhysicalKey::Code(KeyCode::KeyD) => state.move_keys.d_press = pressed,
+                    _ => {}
+                }
+            }
+
             WindowEvent::RedrawRequested => {
+
+                //update last_frame 
+                let current_frame: Instant = Instant::now();
+                state.dtime = current_frame.duration_since(state.last_frame).as_secs_f32();
+                state.last_frame = current_frame;
+
+                state.fps_timer += state.dtime;
+                state.fps_count += 1;
+
+                if state.fps_timer >= Duration::from_secs(1).as_secs_f32() {
+                    // display fps in window title
+                    let average_fps: f32 = state.fps_count as f32 / state.fps_timer;
+                    state.window.set_title(&format!("Untitled Voxel Engine - FPS: {average_fps:.2}"));
+
+                    // reset accumulators
+                    state.fps_timer = Duration::ZERO.as_secs_f32();
+                    state.fps_count = 0;
+                }
+
+                let right: Vec3 = state.camera.forward().cross(Vec3::Y).normalize();
+                // apply movement to camera
+                if state.move_keys.w_press {
+                    
+                    state.camera.pos += state.camera.forward() * state.speed * state.dtime;
+                }
+                if state.move_keys.a_press {
+                    
+                    state.camera.pos += -right * state.speed * state.dtime;
+                }
+                if state.move_keys.s_press {
+                    
+                    state.camera.pos += -state.camera.forward() * state.speed * state.dtime;
+                }
+                if state.move_keys.d_press {
+                    
+                    state.camera.pos += right * state.speed * state.dtime;
+                }
+                
 
                 // initialise the frame that is being built
                 let frame: SurfaceTexture = state

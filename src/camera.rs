@@ -47,11 +47,19 @@ impl Camera {
         let view_proj_mat: Mat4 = projection * view;
         return view_proj_mat.to_cols_array_2d();
     }
+
+    pub fn forward(&self) -> Vec3 {
+        Vec3::new(
+            self.yaw.sin() * self.pitch.cos(),
+            self.pitch.sin(),
+            -self.yaw.cos() * self.pitch.cos(),
+        ).normalize()
+    }
 }
 
 impl CameraUniform {
     pub fn new() -> Self {
-        
+
         Self {
 
             view_proj: Mat4::IDENTITY.to_cols_array_2d(),
@@ -64,4 +72,5 @@ impl CameraUniform {
         let proj_mat: Mat4 = Camera::build_proj_mat(surface_config);
         self.view_proj = Camera::build_view_proj_mat(view_mat, proj_mat);
     }
+
 }
