@@ -1,15 +1,14 @@
 mod camera;
-mod renderer;
-mod vertex;
 mod input;
 mod pipeline;
+mod renderer;
+mod vertex;
 
 use winit::event_loop::EventLoop;
 
 use crate::renderer::App;
 
 fn main() {
-
     // initialise the main event loop
     let event_loop: EventLoop<()> = EventLoop::new().unwrap();
     // create empty App state

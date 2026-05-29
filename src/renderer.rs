@@ -461,7 +461,7 @@ impl ApplicationHandler for App {
                 render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint16);
                 render_pass.set_bind_group(0, &state.bind_group, &[]); 
                 
-                render_pass.draw_indexed(0..12, 0, 0..1);
+                render_pass.draw_indexed(0..36, 0, 0..1);
 
                 // drop the borrow of render_pass
                 drop(render_pass);
