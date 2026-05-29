@@ -67,7 +67,6 @@ use crate::pipeline;
 use crate::vertex::INDICES;
 use crate::vertex::VERTICES;
 
-
 use crate::input::MoveKeys;
 
 #[derive(Default)]
@@ -221,7 +220,6 @@ impl ApplicationHandler for App {
 
         let render_pipeline: RenderPipeline = pipeline::create_pipeline(&device, &surface_config, &bind_group_layout);
         
-
         // grab cursor for looking around in 3d space
         window.set_cursor_grab(CursorGrabMode::Locked).ok();
         window.set_cursor_visible(false);

@@ -33,7 +33,7 @@ impl Camera {
             Vec3::Y,
         );
 
-        return view_mat;
+        view_mat
     }
 
     pub fn build_proj_mat(surface_config: &SurfaceConfiguration) -> Mat4 {
@@ -44,7 +44,7 @@ impl Camera {
             0.1,
             100.0,
         );
-        return proj_mat;
+        proj_mat
     }
 
     pub fn build_view_proj_mat(view: Mat4, projection: Mat4) -> [[f32; 4]; 4] {

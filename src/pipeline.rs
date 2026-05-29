@@ -105,5 +105,5 @@ pub fn create_pipeline(
                 cache: None,
             });
 
-            return render_pipeline;
+            render_pipeline
 }
