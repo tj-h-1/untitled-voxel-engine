@@ -3,6 +3,8 @@ use std::mem::size_of;
 use wgpu::BlendState;
 use wgpu::ColorTargetState;
 use wgpu::ColorWrites;
+use wgpu::DepthBiasState;
+use wgpu::DepthStencilState;
 use wgpu::Device;
 use wgpu::Face;
 use wgpu::FragmentState;
@@ -27,6 +29,10 @@ use wgpu::ShaderModule;
 use wgpu::ShaderModuleDescriptor;
 use wgpu::ShaderSource;
 use wgpu::BufferAddress;
+use wgpu::TextureFormat;
+use wgpu::CompareFunction;
+use wgpu::StencilState;
+
 
 use crate::vertex::Vertex;
 
@@ -95,7 +101,14 @@ pub fn create_pipeline(
                     polygon_mode: PolygonMode::Fill,
                     conservative: false,
                 },
-                depth_stencil: None,
+                depth_stencil: Some(DepthStencilState {
+                    format: TextureFormat::Depth32Float,
+                    depth_write_enabled: true,
+                    depth_compare: CompareFunction::Less,
+                    bias: DepthBiasState::default(),
+                    stencil: StencilState::default(),
+
+                }),
                 multisample: MultisampleState {
                     count: 1,
                     mask: !0,

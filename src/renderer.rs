@@ -15,10 +15,12 @@ use wgpu::Device;
 use wgpu::DeviceDescriptor;
 use wgpu::IndexFormat;
 use wgpu::Instance;
+use wgpu::Operations;
 use wgpu::PresentMode::Fifo;
 use wgpu::Queue;
 use wgpu::RenderPass;
 use wgpu::RenderPassColorAttachment;
+use wgpu::RenderPassDepthStencilAttachment;
 use wgpu::RenderPassDescriptor;
 use wgpu::RenderPipeline;
 use wgpu::RequestAdapterOptions;
@@ -41,7 +43,10 @@ use wgpu::ShaderStages;
 use wgpu::CommandBuffer;
 use wgpu::BindGroupLayout;
 use wgpu::util::DeviceExt;
+use wgpu::Extent3d;
+use wgpu::Texture;
 use wgpu::util::BufferInitDescriptor;
+use wgpu::TextureDescriptor;
 
 use winit::application::ApplicationHandler;
 use winit::event::DeviceEvent;
@@ -87,6 +92,8 @@ pub struct RenderState {
     last_frame: Instant,
     dtime: f32,
 
+    depth_view: TextureView,
+    depth_texture: Texture,
     bind_group: BindGroup,
     uniform_buffer: Buffer,
     camera_uniform: CameraUniform,
@@ -161,6 +168,7 @@ impl ApplicationHandler for App {
         // apply the set surface configuration
         surface.configure(&device, &surface_config);
 
+
         // --- Rendering Pipeline initialisation ---
 
         let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor { 
@@ -218,6 +226,22 @@ impl ApplicationHandler for App {
             layout: &bind_group_layout,
         });
 
+        // initialise depth texture for use in depth buffer
+        let depth_texture: Texture = device.create_texture(&TextureDescriptor {
+
+            label: Some("Depth Texture"),
+            size: Extent3d {width: window_size.width, height: window_size.height, depth_or_array_layers: 1},
+            dimension: wgpu::TextureDimension::D2,
+            format: TextureFormat::Depth32Float,
+            mip_level_count: 1,
+            sample_count: 1,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+
+        let depth_view: TextureView = depth_texture.create_view(&TextureViewDescriptor::default());
+
+
         let render_pipeline: RenderPipeline = pipeline::create_pipeline(&device, &surface_config, &bind_group_layout);
         
         // grab cursor for looking around in 3d space
@@ -247,6 +271,8 @@ impl ApplicationHandler for App {
             camera_uniform,
             uniform_buffer,
             bind_group,
+            depth_texture,
+            depth_view,
 
             last_frame,
             fps_timer,
@@ -291,10 +317,27 @@ impl ApplicationHandler for App {
                     surface_config.height = new_size.height;
                     surface_config.width = new_size.width;
 
+                    let depth_texture: Texture = state.device.create_texture(&TextureDescriptor {
+
+                        label: Some("Depth Texture"),
+                        size: Extent3d {width: new_size.width, height: new_size.height, depth_or_array_layers: 1},
+                        dimension: wgpu::TextureDimension::D2,
+                        format: TextureFormat::Depth32Float,
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        usage: TextureUsages::RENDER_ATTACHMENT,
+                        view_formats: &[],
+                    });
+                
                     // apply surface config
                     state
                         .surface
                         .configure(&state.device, &state.surface_config);
+                    state
+                        .depth_texture
+                        .create_view(&TextureViewDescriptor::default());
+                    state.
+                        depth_texture = depth_texture;
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -308,6 +351,7 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(KeyCode::KeyA) => state.move_keys.a_press = pressed,
                     PhysicalKey::Code(KeyCode::KeyS) => state.move_keys.s_press = pressed,
                     PhysicalKey::Code(KeyCode::KeyD) => state.move_keys.d_press = pressed,
+                    PhysicalKey::Code(KeyCode::Escape) => event_loop.exit(),
                     _ => {}
                 }
             }
@@ -394,7 +438,14 @@ impl ApplicationHandler for App {
                                 store: StoreOp::Store,
                             },
                         })],
-                        depth_stencil_attachment: None,
+                        depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+                            view: &state.depth_view,
+                            depth_ops: Some(Operations {
+                                load: wgpu::LoadOp::Clear(1.0),
+                                store: StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        }),
                         timestamp_writes: None,
                         occlusion_query_set: None,
                         multiview_mask: None,
@@ -410,7 +461,7 @@ impl ApplicationHandler for App {
                 render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint16);
                 render_pass.set_bind_group(0, &state.bind_group, &[]); 
                 
-                render_pass.draw_indexed(0..6, 0, 0..1);
+                render_pass.draw_indexed(0..12, 0, 0..1);
 
                 // drop the borrow of render_pass
                 drop(render_pass);
@@ -427,6 +478,7 @@ impl ApplicationHandler for App {
         }
     }
 
+    // called upon any event specifically from a device, such as a mouse
     fn device_event(
         &mut self,
         _event_loop: &ActiveEventLoop,
