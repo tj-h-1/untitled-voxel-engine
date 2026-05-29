@@ -16,15 +16,20 @@ pub struct CameraUniform {
 }
 
 impl Camera {
+
+    pub fn forward(&self) -> Vec3 {
+        Vec3::new(
+            self.yaw.sin() * self.pitch.cos(),
+            self.pitch.sin(),
+            -self.yaw.cos() * self.pitch.cos(),
+        ).normalize()
+    }
+
     pub fn build_view_mat(&self) -> Mat4 {
 
         let view_mat: Mat4 = Mat4::look_to_rh(
             self.pos,
-            Vec3 {
-                x: self.yaw.sin() * self.pitch.cos(),
-                y: self.pitch.sin(),
-                z: -self.yaw.cos() * self.pitch.cos(),
-            },
+            self.forward(),
             Vec3::Y,
         );
 
@@ -48,13 +53,7 @@ impl Camera {
         return view_proj_mat.to_cols_array_2d();
     }
 
-    pub fn forward(&self) -> Vec3 {
-        Vec3::new(
-            self.yaw.sin() * self.pitch.cos(),
-            self.pitch.sin(),
-            -self.yaw.cos() * self.pitch.cos(),
-        ).normalize()
-    }
+    
 }
 
 impl CameraUniform {

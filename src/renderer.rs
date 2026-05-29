@@ -1,4 +1,3 @@
-use std::mem::size_of;
 use std::sync::Arc;
 use std::time::Instant;
 use std::time::Duration;
@@ -6,43 +5,24 @@ use std::time::Duration;
 use bytemuck::cast_slice;
 
 use wgpu::Adapter;
-use wgpu::BlendState;
 use wgpu::Buffer;
-use wgpu::BufferAddress;
 use wgpu::BufferBindingType;
 use wgpu::BufferUsages;
-use wgpu::ColorTargetState;
-use wgpu::ColorWrites;
-use wgpu::CommandBuffer;
 use wgpu::CommandEncoder;
 use wgpu::CommandEncoderDescriptor;
 use wgpu::CompositeAlphaMode::Auto;
 use wgpu::Device;
 use wgpu::DeviceDescriptor;
-use wgpu::Face;
-use wgpu::FragmentState;
-use wgpu::FrontFace;
 use wgpu::IndexFormat;
 use wgpu::Instance;
-use wgpu::MultisampleState;
-use wgpu::PipelineCompilationOptions;
-use wgpu::PipelineLayout;
-use wgpu::PipelineLayoutDescriptor;
-use wgpu::PolygonMode;
 use wgpu::PresentMode::Fifo;
-use wgpu::PrimitiveState;
-use wgpu::PrimitiveTopology;
 use wgpu::Queue;
 use wgpu::RenderPass;
 use wgpu::RenderPassColorAttachment;
 use wgpu::RenderPassDescriptor;
 use wgpu::RenderPipeline;
-use wgpu::RenderPipelineDescriptor;
 use wgpu::RequestAdapterOptions;
 use wgpu::RequestAdapterOptionsBase;
-use wgpu::ShaderModule;
-use wgpu::ShaderModuleDescriptor;
-use wgpu::ShaderSource;
 use wgpu::StoreOp;
 use wgpu::Surface;
 use wgpu::SurfaceCapabilities;
@@ -52,20 +32,16 @@ use wgpu::TextureFormat;
 use wgpu::TextureUsages;
 use wgpu::TextureView;
 use wgpu::TextureViewDescriptor;
-use wgpu::VertexAttribute;
-use wgpu::VertexBufferLayout;
-use wgpu::VertexFormat;
-use wgpu::VertexState;
-use wgpu::VertexStepMode;
-use wgpu::util::BufferInitDescriptor;
-use wgpu::util::DeviceExt;
-use wgpu::BindGroupLayout;
-use wgpu::ShaderStages;
-use wgpu::BindGroup;
 use wgpu::BindGroupDescriptor;
 use wgpu::BindGroupEntry;
 use wgpu::BindGroupLayoutDescriptor;
 use wgpu::BindGroupLayoutEntry;
+use wgpu::BindGroup;
+use wgpu::ShaderStages;
+use wgpu::CommandBuffer;
+use wgpu::BindGroupLayout;
+use wgpu::util::DeviceExt;
+use wgpu::util::BufferInitDescriptor;
 
 use winit::application::ApplicationHandler;
 use winit::event::DeviceEvent;
@@ -79,6 +55,7 @@ use winit::window::WindowId;
 use winit::keyboard::PhysicalKey;
 use winit::window::CursorGrabMode;
 
+
 use pollster::FutureExt;
 
 use glam::Vec3;
@@ -86,9 +63,10 @@ use glam::Vec3;
 use crate::camera::Camera;
 use crate::camera::CameraUniform;
 
+use crate::pipeline;
 use crate::vertex::INDICES;
 use crate::vertex::VERTICES;
-use crate::vertex::Vertex;
+
 
 use crate::input::MoveKeys;
 
@@ -128,12 +106,13 @@ pub struct RenderState {
 impl ApplicationHandler for App {
     // called when window creation is needed
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        
         // --- Window and GPU initialisation ---
 
         // check if state is initialised, return early if its not
         if self.state.is_some() {
             return;
-        }
+        };
 
         // set default window attributes
         let window_attributes: WindowAttributes =
@@ -147,35 +126,27 @@ impl ApplicationHandler for App {
                 .expect("Failed to create window"),
         );
 
-        // used later in surface_config
         let window_size: winit::dpi::PhysicalSize<u32> = window.inner_size();
 
-        // initialise a wgpu instance with default options
         let instance: Instance = Instance::default();
-        // initialise a wgpu surface with the instance to allow rendering to the window
         let surface: Surface<'static> = instance.create_surface(window.clone()).unwrap();
 
-        // initialise adapter options for the adapter
         let adapter_options: RequestAdapterOptionsBase<&Surface<'_>> =
             RequestAdapterOptions::default();
-        // initialise adapter
+
         let adapter: Adapter = instance
             .request_adapter(&adapter_options)
             .block_on()
             .expect("Failed to find a suitable GPU adapter");
 
-        // grab surface capabilities for later use in surface_config
         let surface_caps: SurfaceCapabilities = surface.get_capabilities(&adapter);
 
-        // initialise device descriptor for device
         let device_descriptor: DeviceDescriptor = DeviceDescriptor::default();
-        // initialise wgpu device to connect wgpu to users GPU
         let (device, queue) = adapter
             .request_device(&device_descriptor)
             .block_on()
             .expect("Failed to find a suitable GPU device");
 
-        // initialise surface configuration
         let surface_config: wgpu::wgt::SurfaceConfiguration<Vec<wgpu::TextureFormat>> =
             SurfaceConfiguration {
                 usage: TextureUsages::RENDER_ATTACHMENT,
@@ -193,39 +164,13 @@ impl ApplicationHandler for App {
 
         // --- Rendering Pipeline initialisation ---
 
-        // define a shader module and attach shader file
-        let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("Shader"),
-            source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
-        });
-
-        // initialise a vertex buffer layout
-        let vertex_buffer_layout: VertexBufferLayout<'_> = VertexBufferLayout {
-            array_stride: size_of::<Vertex>() as BufferAddress,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &[
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: 0,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: size_of::<[f32; 3]>() as BufferAddress,
-                    shader_location: 1,
-                },
-            ],
-        };
-
-        // initialise index buffer
-        let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor {
+        let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor { 
             label: Some("Index Buffer"),
             contents: cast_slice(&INDICES),
             usage: BufferUsages::INDEX,
         });
 
-        // initialise vertex buffer
-        let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor {
+        let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor { 
             label: Some("Vertex Buffer"),
             contents: cast_slice(&VERTICES),
             usage: BufferUsages::VERTEX,
@@ -242,17 +187,13 @@ impl ApplicationHandler for App {
             yaw: 0.0,
         };
 
-        // initialise camera uniform
         let camera_uniform: CameraUniform = CameraUniform::new();
-
-        // initialise uniform buffer
-        let uniform_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor {
+        let uniform_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor { 
             label: Some("Uniform Buffer"),
             contents: &cast_slice(&[camera_uniform]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
-        // initialise bind group layout
         let bind_group_layout: BindGroupLayout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
 
             label: Some("Bind group layout"),
@@ -269,7 +210,6 @@ impl ApplicationHandler for App {
             }],
         });
 
-        // initisalise bind group
         let bind_group: wgpu::BindGroup = device.create_bind_group(&BindGroupDescriptor {
             label: Some("Bind group"),
             entries: &[BindGroupEntry {
@@ -279,65 +219,18 @@ impl ApplicationHandler for App {
             layout: &bind_group_layout,
         });
 
-        // initialise render pipeline layout
-        let render_pipeline_layout: PipelineLayout =
-            device.create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: Some("Render Pipeline Layout"),
-                bind_group_layouts: &[&bind_group_layout],
-                immediate_size: 0,
-        });
-
-        // define the render pipeline
-        let render_pipeline: RenderPipeline =
-            device.create_render_pipeline(&RenderPipelineDescriptor {
-                label: Some("Render Pipeline"),
-                layout: Some(&render_pipeline_layout),
-                vertex: VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: PipelineCompilationOptions::default(),
-                    buffers: &[vertex_buffer_layout],
-                },
-                fragment: Some(FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_main"),
-                    compilation_options: PipelineCompilationOptions::default(),
-                    targets: &[Some(ColorTargetState {
-                        format: surface_config.format,
-                        blend: Some(BlendState::REPLACE),
-                        write_mask: ColorWrites::ALL,
-                    })],
-                }),
-                primitive: PrimitiveState {
-                    topology: PrimitiveTopology::TriangleList,
-                    strip_index_format: None,
-                    front_face: FrontFace::Ccw,
-                    cull_mode: Some(Face::Back),
-                    unclipped_depth: false,
-                    polygon_mode: PolygonMode::Fill,
-                    conservative: false,
-                },
-                depth_stencil: None,
-                multisample: MultisampleState {
-                    count: 1,
-                    mask: !0,
-                    alpha_to_coverage_enabled: false,
-                },
-                multiview_mask: None,
-                cache: None,
-            });
+        let render_pipeline: RenderPipeline = pipeline::create_pipeline(&device, &surface_config, &bind_group_layout);
+        
 
         // grab cursor for looking around in 3d space
-        window.set_cursor_grab(CursorGrabMode::Locked);
-        window.set_cursor_visible(true);
+        window.set_cursor_grab(CursorGrabMode::Locked).ok();
+        window.set_cursor_visible(false);
 
-        // initialise last frame for fps calculations
+        // initialisation
         let last_frame: Instant = Instant::now();
         let fps_timer: f32 = Duration::ZERO.as_secs_f32();
         let fps_count: i32 = 0;
         let dtime: f32 = Duration::ZERO.as_secs_f32();
-
-        // initialise move_keys
         let move_keys: MoveKeys = MoveKeys::new();
         let speed: f32 = 5.0;
         let sensitivity: f32 = 0.003;
@@ -475,6 +368,12 @@ impl ApplicationHandler for App {
                     .device
                     .create_command_encoder(&CommandEncoderDescriptor::default());
 
+                state.queue.write_buffer(
+                    &state.uniform_buffer,
+                    0,
+                    cast_slice(&[state.camera_uniform]),
+                );
+
                 // initialise the render pass so a color can be rendered to the screen every frame
                 let mut render_pass: RenderPass<'_> =
                     encoder.begin_render_pass(&RenderPassDescriptor {
@@ -507,11 +406,6 @@ impl ApplicationHandler for App {
                 state
                     .camera_uniform
                     .update_view_proj(&state.camera, &state.surface_config);
-                state.queue.write_buffer(
-                    &state.uniform_buffer,
-                    0,
-                    cast_slice(&[state.camera_uniform]),
-                );
 
                 render_pass.set_pipeline(&state.render_pipeline);
                 render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
@@ -537,8 +431,8 @@ impl ApplicationHandler for App {
 
     fn device_event(
         &mut self,
-        event_loop: &ActiveEventLoop,
-        device_id: winit::event::DeviceId,
+        _event_loop: &ActiveEventLoop,
+        _device_id: winit::event::DeviceId,
         event: DeviceEvent,
     )
     {
@@ -555,7 +449,7 @@ impl ApplicationHandler for App {
                 state.camera.yaw += dx as f32 * state.sensitivity;
                 state.camera.pitch += -dy as f32 * state.sensitivity;
 
-                state.camera.pitch.clamp(5.0, 85.0);
+                state.camera.pitch = state.camera.pitch.clamp(-1.5, 1.5);
             }
 
             _ => {}

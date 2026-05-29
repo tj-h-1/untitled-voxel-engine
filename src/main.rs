@@ -2,6 +2,7 @@ mod camera;
 mod renderer;
 mod vertex;
 mod input;
+mod pipeline;
 
 use winit::event_loop::EventLoop;
 
