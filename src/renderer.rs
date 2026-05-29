@@ -7,6 +7,7 @@ use wgpu::Adapter;
 use wgpu::BlendState;
 use wgpu::Buffer;
 use wgpu::BufferAddress;
+use wgpu::BufferBindingType;
 use wgpu::BufferUsages;
 use wgpu::ColorTargetState;
 use wgpu::ColorWrites;
@@ -56,6 +57,13 @@ use wgpu::VertexState;
 use wgpu::VertexStepMode;
 use wgpu::util::BufferInitDescriptor;
 use wgpu::util::DeviceExt;
+use wgpu::BindGroupLayout;
+use wgpu::ShaderStages;
+use wgpu::BindGroup;
+use wgpu::BindGroupDescriptor;
+use wgpu::BindGroupEntry;
+use wgpu::BindGroupLayoutDescriptor;
+use wgpu::BindGroupLayoutEntry;
 
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -82,6 +90,9 @@ pub struct App {
 }
 
 pub struct RenderState {
+
+    bind_group: BindGroup,
+    bind_group_layout: BindGroupLayout,
     uniform_buffer: Buffer,
     camera_uniform: CameraUniform,
     camera: Camera,
@@ -207,7 +218,7 @@ impl ApplicationHandler for App {
             pos: Vec3 {
                 x: 0.0,
                 y: 0.0,
-                z: 0.0,
+                z: 1.0,
             },
             pitch: 0.0,
             yaw: 0.0,
@@ -223,13 +234,40 @@ impl ApplicationHandler for App {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
+        // initialise bind group layout
+        let bind_group_layout: BindGroupLayout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+
+            label: Some("Bind group layout"),
+            entries: &[BindGroupLayoutEntry {
+
+                binding: 0,
+                count: None,
+                ty: wgpu::BindingType::Buffer {
+                    ty: BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                visibility: ShaderStages::VERTEX,
+            }],
+        });
+
+        // initisalise bind group
+        let bind_group: wgpu::BindGroup = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Bind group"),
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
+            layout: &bind_group_layout,
+        });
+
         // initialise render pipeline layout
         let render_pipeline_layout: PipelineLayout =
             device.create_pipeline_layout(&PipelineLayoutDescriptor {
                 label: Some("Render Pipeline Layout"),
-                bind_group_layouts: &[],
+                bind_group_layouts: &[&bind_group_layout],
                 immediate_size: 0,
-            });
+        });
 
         // define the render pipeline
         let render_pipeline: RenderPipeline =
@@ -284,6 +322,8 @@ impl ApplicationHandler for App {
             camera,
             camera_uniform,
             uniform_buffer,
+            bind_group_layout,
+            bind_group,
         })
     }
 
@@ -353,7 +393,7 @@ impl ApplicationHandler for App {
                             resolve_target: None,
                             ops: wgpu::Operations {
                                 load: wgpu::LoadOp::Clear(wgpu::Color {
-                                    
+
                                     // background color
                                     r: 0.1,
                                     g: 0.2,
@@ -379,12 +419,11 @@ impl ApplicationHandler for App {
                     cast_slice(&[state.camera_uniform]),
                 );
 
-                // set the pipeline to the one thats defined
                 render_pass.set_pipeline(&state.render_pipeline);
-                //set the vertex and index buffers to their defined buffers
                 render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
                 render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint16);
-                // call a draw to draw the vertices and indices in the buffers
+                render_pass.set_bind_group(0, &state.bind_group, &[]); 
+                
                 render_pass.draw_indexed(0..6, 0, 0..1);
 
                 // drop the borrow of render_pass

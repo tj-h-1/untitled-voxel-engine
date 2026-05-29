@@ -2,7 +2,7 @@ struct Vertex {
 
     @location(0) pos: vec3f,
     @location(1) color: vec3f,
-}
+};
 
 struct VertexOutput {
 
@@ -10,13 +10,18 @@ struct VertexOutput {
     @location(0) color: vec3f,
 };
 
+struct Uniforms {
+
+    view_projection_mat: mat4x4f,
+};
+
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+
 @vertex
 fn vs_main(v: Vertex) -> VertexOutput {
 
     var out: VertexOutput;
-    // let x: f32 = f32(1 - i32(in_vertex_index)) * 0.5;
-    // let y: f32 = f32(i32(in_vertex_index & 1u) * 2 - 1) * 0.5;
-    out.clip_position = vec4f(v.pos, 1.0);
+    out.clip_position = uniforms.view_projection_mat * vec4f(v.pos, 1.0);
     out.color = v.color;
     return out;
 }
