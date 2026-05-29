@@ -1,87 +1,89 @@
-use std::sync::Arc;
 use std::mem::size_of;
+use std::sync::Arc;
 
 use bytemuck::cast_slice;
 
-use glam::Vec3;
+use wgpu::Adapter;
+use wgpu::BlendState;
+use wgpu::Buffer;
 use wgpu::BufferAddress;
 use wgpu::BufferUsages;
-use wgpu::Surface;
-use wgpu::Instance;
-use wgpu::Adapter;
+use wgpu::ColorTargetState;
+use wgpu::ColorWrites;
+use wgpu::CommandBuffer;
+use wgpu::CommandEncoder;
+use wgpu::CommandEncoderDescriptor;
+use wgpu::CompositeAlphaMode::Auto;
 use wgpu::Device;
-use wgpu::Queue;
 use wgpu::DeviceDescriptor;
+use wgpu::Face;
+use wgpu::FragmentState;
+use wgpu::FrontFace;
+use wgpu::IndexFormat;
+use wgpu::Instance;
+use wgpu::MultisampleState;
+use wgpu::PipelineCompilationOptions;
+use wgpu::PipelineLayout;
+use wgpu::PipelineLayoutDescriptor;
+use wgpu::PolygonMode;
+use wgpu::PresentMode::Fifo;
+use wgpu::PrimitiveState;
+use wgpu::PrimitiveTopology;
+use wgpu::Queue;
+use wgpu::RenderPass;
+use wgpu::RenderPassColorAttachment;
+use wgpu::RenderPassDescriptor;
+use wgpu::RenderPipeline;
+use wgpu::RenderPipelineDescriptor;
+use wgpu::RequestAdapterOptions;
 use wgpu::RequestAdapterOptionsBase;
-use wgpu::SurfaceConfiguration;
+use wgpu::ShaderModule;
+use wgpu::ShaderModuleDescriptor;
+use wgpu::ShaderSource;
+use wgpu::StoreOp;
+use wgpu::Surface;
 use wgpu::SurfaceCapabilities;
+use wgpu::SurfaceConfiguration;
 use wgpu::SurfaceTexture;
 use wgpu::TextureFormat;
 use wgpu::TextureUsages;
 use wgpu::TextureView;
 use wgpu::TextureViewDescriptor;
-use wgpu::PresentMode::Fifo;
-use wgpu::CompositeAlphaMode::Auto;
-use wgpu::RequestAdapterOptions;
-use wgpu::CommandEncoder;
-use wgpu::CommandEncoderDescriptor;
-use wgpu::RenderPass;
-use wgpu::RenderPassDescriptor;
-use wgpu::RenderPassColorAttachment;
-use wgpu::CommandBuffer;
-use wgpu::StoreOp;
-use wgpu::RenderPipeline;
-use wgpu::ShaderModuleDescriptor;
-use wgpu::ShaderSource;
-use wgpu::ShaderModule;
-use wgpu::PipelineLayout;
-use wgpu::PipelineLayoutDescriptor;
 use wgpu::VertexAttribute;
 use wgpu::VertexBufferLayout;
+use wgpu::VertexFormat;
 use wgpu::VertexState;
-use wgpu::PipelineCompilationOptions;
-use wgpu::RenderPipelineDescriptor;
-use wgpu::FragmentState;
-use wgpu::ColorTargetState;
-use wgpu::BlendState;
-use wgpu::ColorWrites;
-use wgpu::PrimitiveState;
-use wgpu::PrimitiveTopology;
-use wgpu::Face;
-use wgpu::FrontFace;
-use wgpu::PolygonMode;
-use wgpu::MultisampleState;
+use wgpu::VertexStepMode;
 use wgpu::util::BufferInitDescriptor;
 use wgpu::util::DeviceExt;
-use wgpu::Buffer;
-use wgpu::VertexStepMode;
-use wgpu::VertexFormat;
-use wgpu::IndexFormat;
 
-use winit::window::WindowId;
-use winit::window::Window;
-use winit::event::WindowEvent;
 use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
+use winit::window::Window;
 use winit::window::WindowAttributes;
+use winit::window::WindowId;
 
 use pollster::FutureExt;
 
-use crate::vertex::Vertex;
-use crate::vertex::VERTICES;
-use crate::vertex::INDICES;
+use glam::Vec3;
+
 use crate::camera::Camera;
+use crate::camera::CameraUniform;
+use crate::vertex::INDICES;
+use crate::vertex::VERTICES;
+use crate::vertex::Vertex;
 
 #[derive(Default)]
 
 pub struct App {
-    
     // Option<> is used because it doesnt exist until the resumed() method is called
-    state: Option<RenderState>
+    state: Option<RenderState>,
 }
 
 pub struct RenderState {
-
+    uniform_buffer: Buffer,
+    camera_uniform: CameraUniform,
     camera: Camera,
     render_pipeline: RenderPipeline,
     index_buffer: Buffer,
@@ -95,24 +97,27 @@ pub struct RenderState {
 }
 
 impl ApplicationHandler for App {
-
     // called when window creation is needed
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        
         // --- Window and GPU initialisation ---
 
         // check if state is initialised, return early if its not
-        if self.state.is_some()  {
+        if self.state.is_some() {
             return;
         }
-            
-        // set default window attributes
-        let window_attributes: WindowAttributes = WindowAttributes::default().with_title("Untitled Voxel Engine");
 
-        // actually make the window using the set attributes 
+        // set default window attributes
+        let window_attributes: WindowAttributes =
+            WindowAttributes::default().with_title("Untitled Voxel Engine");
+
+        // actually make the window using the set attributes
         // and wrap it in an Arc to allow shared ownership
-        let window: Arc<Window> = Arc::new(event_loop.create_window(window_attributes).expect("Failed to create window"));
-        
+        let window: Arc<Window> = Arc::new(
+            event_loop
+                .create_window(window_attributes)
+                .expect("Failed to create window"),
+        );
+
         // used later in surface_config
         let window_size: winit::dpi::PhysicalSize<u32> = window.inner_size();
 
@@ -121,11 +126,14 @@ impl ApplicationHandler for App {
         // initialise a wgpu surface with the instance to allow rendering to the window
         let surface: Surface<'static> = instance.create_surface(window.clone()).unwrap();
 
-        
         // initialise adapter options for the adapter
-        let adapter_options: RequestAdapterOptionsBase<&Surface<'_>> = RequestAdapterOptions::default();
+        let adapter_options: RequestAdapterOptionsBase<&Surface<'_>> =
+            RequestAdapterOptions::default();
         // initialise adapter
-        let adapter: Adapter = instance.request_adapter(&adapter_options).block_on().expect("Failed to find a suitable GPU adapter");
+        let adapter: Adapter = instance
+            .request_adapter(&adapter_options)
+            .block_on()
+            .expect("Failed to find a suitable GPU adapter");
 
         // grab surface capabilities for later use in surface_config
         let surface_caps: SurfaceCapabilities = surface.get_capabilities(&adapter);
@@ -133,30 +141,33 @@ impl ApplicationHandler for App {
         // initialise device descriptor for device
         let device_descriptor: DeviceDescriptor = DeviceDescriptor::default();
         // initialise wgpu device to connect wgpu to users GPU
-        let (device , queue) = adapter.request_device(&device_descriptor).block_on().expect("Failed to find a suitable GPU device");
+        let (device, queue) = adapter
+            .request_device(&device_descriptor)
+            .block_on()
+            .expect("Failed to find a suitable GPU device");
 
         // initialise surface configuration
-        let surface_config: wgpu::wgt::SurfaceConfiguration<Vec<wgpu::TextureFormat>> = SurfaceConfiguration {
-            usage: TextureUsages::RENDER_ATTACHMENT,
-            format: surface_caps.formats[0],
-            width: window_size.width,
-            height: window_size.height,
-            present_mode: Fifo,
-            desired_maximum_frame_latency: 2,
-            alpha_mode: Auto,
-            view_formats: vec![],
-        }; 
+        let surface_config: wgpu::wgt::SurfaceConfiguration<Vec<wgpu::TextureFormat>> =
+            SurfaceConfiguration {
+                usage: TextureUsages::RENDER_ATTACHMENT,
+                format: surface_caps.formats[0],
+                width: window_size.width,
+                height: window_size.height,
+                present_mode: Fifo,
+                desired_maximum_frame_latency: 2,
+                alpha_mode: Auto,
+                view_formats: vec![],
+            };
 
         // apply the set surface configuration
         surface.configure(&device, &surface_config);
-        
 
         // --- Rendering Pipeline initialisation ---
 
         // define a shader module and attach shader file
-        let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor { 
-            label: Some("Shader"), 
-            source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()), 
+        let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("Shader"),
+            source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
 
         // initialise a vertex buffer layout
@@ -169,21 +180,19 @@ impl ApplicationHandler for App {
                     offset: 0,
                     shader_location: 0,
                 },
-
                 VertexAttribute {
                     format: VertexFormat::Float32x3,
                     offset: size_of::<[f32; 3]>() as BufferAddress,
                     shader_location: 1,
                 },
-            ]
-
+            ],
         };
 
-        // initialise index buffer 
-        let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor { 
-            label: Some("Index Buffer"), 
-            contents: cast_slice(&INDICES), 
-            usage: BufferUsages::INDEX, 
+        // initialise index buffer
+        let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Index Buffer"),
+            contents: cast_slice(&INDICES),
+            usage: BufferUsages::INDEX,
         });
 
         // initialise vertex buffer
@@ -193,53 +202,7 @@ impl ApplicationHandler for App {
             usage: BufferUsages::VERTEX,
         });
 
-
-        // initialise render pipeline layout
-        let render_pipeline_layout: PipelineLayout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-            label: Some("Render Pipeline Layout"),
-            bind_group_layouts: &[],
-            immediate_size: 0,
-        });
-
-        // define the render pipeline
-        let render_pipeline: RenderPipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
-            label: Some("Render Pipeline"),
-            layout: Some(&render_pipeline_layout),
-            vertex: VertexState { 
-                module: &shader, 
-                entry_point: Some("vs_main"), 
-                compilation_options: PipelineCompilationOptions::default(), 
-                buffers: &[vertex_buffer_layout],
-            },
-            fragment: Some(FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: PipelineCompilationOptions::default(),
-                targets: &[Some(ColorTargetState {
-                    format: surface_config.format, 
-                    blend: Some(BlendState::REPLACE),
-                    write_mask: ColorWrites::ALL,
-                })],
-            }),
-            primitive: PrimitiveState { 
-                topology: PrimitiveTopology::TriangleList, 
-                strip_index_format: None, 
-                front_face: FrontFace::Ccw, 
-                cull_mode: Some(Face::Back), 
-                unclipped_depth: false, 
-                polygon_mode: PolygonMode::Fill, 
-                conservative: false, 
-            },
-            depth_stencil: None,
-            multisample: MultisampleState {
-                count: 1,
-                mask: !0,
-                alpha_to_coverage_enabled: false,
-            },
-            multiview_mask: None,
-            cache: None,
-        });
-
+        // initialise a camera
         let camera: Camera = Camera {
             pos: Vec3 {
                 x: 0.0,
@@ -250,27 +213,89 @@ impl ApplicationHandler for App {
             yaw: 0.0,
         };
 
+        // initialise camera uniform
+        let camera_uniform: CameraUniform = CameraUniform::new();
+
+        // initialise uniform buffer
+        let uniform_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Uniform Buffer"),
+            contents: &cast_slice(&[camera_uniform]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+
+        // initialise render pipeline layout
+        let render_pipeline_layout: PipelineLayout =
+            device.create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some("Render Pipeline Layout"),
+                bind_group_layouts: &[],
+                immediate_size: 0,
+            });
+
+        // define the render pipeline
+        let render_pipeline: RenderPipeline =
+            device.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some("Render Pipeline"),
+                layout: Some(&render_pipeline_layout),
+                vertex: VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: PipelineCompilationOptions::default(),
+                    buffers: &[vertex_buffer_layout],
+                },
+                fragment: Some(FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: PipelineCompilationOptions::default(),
+                    targets: &[Some(ColorTargetState {
+                        format: surface_config.format,
+                        blend: Some(BlendState::REPLACE),
+                        write_mask: ColorWrites::ALL,
+                    })],
+                }),
+                primitive: PrimitiveState {
+                    topology: PrimitiveTopology::TriangleList,
+                    strip_index_format: None,
+                    front_face: FrontFace::Ccw,
+                    cull_mode: Some(Face::Back),
+                    unclipped_depth: false,
+                    polygon_mode: PolygonMode::Fill,
+                    conservative: false,
+                },
+                depth_stencil: None,
+                multisample: MultisampleState {
+                    count: 1,
+                    mask: !0,
+                    alpha_to_coverage_enabled: false,
+                },
+                multiview_mask: None,
+                cache: None,
+            });
+
         // store stuff for later use
-        self.state = Some(RenderState { 
+        self.state = Some(RenderState {
             window,
-            surface, 
-            device, 
-            queue, 
-            surface_config, 
+            surface,
+            device,
+            queue,
+            surface_config,
             render_pipeline,
             vertex_buffer,
             index_buffer,
             camera,
+            camera_uniform,
+            uniform_buffer,
         })
     }
 
-    
     // called upon any window specific event
     // e.g. CloseRequested happens when the close or 'X' button is pressed in the window
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) {
-
-
-        if self.state.is_none()  {
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        _window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        if self.state.is_none() {
             return;
         }
 
@@ -280,76 +305,95 @@ impl ApplicationHandler for App {
         // event handling
         match event {
             WindowEvent::CloseRequested => {
-                
+
                 println!("Event: CloseRequested; Closing Engine.");
                 event_loop.exit();
             }
             WindowEvent::Resized(new_size) => {
-                
+
                 if new_size.width > 0 && new_size.height > 0 {
                     // redefine a new surface_config with only the new height and width
-                    let surface_config: &mut wgpu::wgt::SurfaceConfiguration<Vec<TextureFormat>> = 
-                    &mut state.surface_config;
+                    let surface_config: &mut wgpu::wgt::SurfaceConfiguration<Vec<TextureFormat>> =
+                        &mut state.surface_config;
 
                     surface_config.height = new_size.height;
                     surface_config.width = new_size.width;
 
                     // apply surface config
-                    state.surface.configure(
-                        &state.device, 
-                        &state.surface_config,
-                    );
+                    state
+                        .surface
+                        .configure(&state.device, &state.surface_config);
                 }
             }
             WindowEvent::RedrawRequested => {
-                
+
                 // initialise the frame that is being built
-                let frame: SurfaceTexture = state.surface.get_current_texture().expect("surface should be initialised");
+                let frame: SurfaceTexture = state
+                    .surface
+                    .get_current_texture()
+                    .expect("surface should be initialised");
 
                 // initialise the view to the frame
-                let view: TextureView = frame.texture.create_view(&TextureViewDescriptor::default());
+                let view: TextureView =
+                    frame.texture.create_view(&TextureViewDescriptor::default());
                 // initialise a command encoder to encode gpu commands
-                let mut encoder: CommandEncoder = state.device
+                let mut encoder: CommandEncoder = state
+                    .device
                     .create_command_encoder(&CommandEncoderDescriptor::default());
-                
-                // initialise the render pass so a color can be rendered to the screen every frame
-                let mut render_pass: RenderPass<'_> = encoder.begin_render_pass(&RenderPassDescriptor{
 
-                    label: Some("Render Pass"),
-                    color_attachments: &[Some(RenderPassColorAttachment {
-                        view: &view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color { // background color
-                                    r: 0.1, 
-                                    g: 0.2, 
-                                    b: 0.3, 
-                                    a: 1.0 
+                // initialise the render pass so a color can be rendered to the screen every frame
+                let mut render_pass: RenderPass<'_> =
+                    encoder.begin_render_pass(&RenderPassDescriptor {
+
+                        label: Some("Render Pass"),
+                        color_attachments: &[Some(RenderPassColorAttachment {
+
+                            view: &view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color {
+                                    
+                                    // background color
+                                    r: 0.1,
+                                    g: 0.2,
+                                    b: 0.3,
+                                    a: 1.0,
                                 }),
                                 store: StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+
+                // update the view projection matrix
+                state
+                    .camera_uniform
+                    .update_view_proj(&state.camera, &state.surface_config);
+                state.queue.write_buffer(
+                    &state.uniform_buffer,
+                    0,
+                    cast_slice(&[state.camera_uniform]),
+                );
 
                 // set the pipeline to the one thats defined
                 render_pass.set_pipeline(&state.render_pipeline);
                 //set the vertex and index buffers to their defined buffers
                 render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
                 render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint16);
-                // call a draw to draw the vertices in the vertex buffer
+                // call a draw to draw the vertices and indices in the buffers
                 render_pass.draw_indexed(0..6, 0, 0..1);
 
                 // drop the borrow of render_pass
                 drop(render_pass);
 
                 let command_buffer: CommandBuffer = encoder.finish();
-                // submit the buffer && present the built frame
+                // submit the buffer and present the built frame
                 state.queue.submit(std::iter::once(command_buffer));
+
                 frame.present();
                 state.window.request_redraw();
             }
