@@ -4,20 +4,6 @@ A voxel engine i built in rust using wgpu.
 
 This project exists primarily as a way for me to learn rust and modern graphics programming from the ground up. Rather than using an existing game engine, I am building the core systems myself to better understand how real-time rendering works.
 
-## Current Features
-
-- GPU rendering with WGPU
-- Custom rendering pipeline
-- WGSL shaders
-- First-person camera system
-- View and projection matrices
-- Uniform buffers
-- Indexed rendering
-- Depth buffering
-- Back-face culling
-- Frame-rate independent movement
-- Window and input handling
-
 ## What I'm Learning
 
 This project focuses on developing an understanding of:
