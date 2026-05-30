@@ -3,6 +3,7 @@ mod input;
 mod pipeline;
 mod renderer;
 mod vertex;
+mod chunk;
 
 use winit::event_loop::EventLoop;
 
