@@ -351,6 +351,8 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(KeyCode::KeyA) => state.move_keys.a_press = pressed,
                     PhysicalKey::Code(KeyCode::KeyS) => state.move_keys.s_press = pressed,
                     PhysicalKey::Code(KeyCode::KeyD) => state.move_keys.d_press = pressed,
+                    PhysicalKey::Code(KeyCode::Space) => state.move_keys.space_press = pressed,
+                    PhysicalKey::Code(KeyCode::ShiftLeft) => state.move_keys.lshift_press = pressed,
                     PhysicalKey::Code(KeyCode::Escape) => event_loop.exit(),
                     _ => {}
                 }
@@ -377,6 +379,7 @@ impl ApplicationHandler for App {
                 }
 
                 let right: Vec3 = state.camera.forward().cross(Vec3::Y).normalize();
+                let up = Vec3::Y;
                 // apply movement to camera
                 if state.move_keys.w_press {
                     
@@ -393,6 +396,14 @@ impl ApplicationHandler for App {
                 if state.move_keys.d_press {
                     
                     state.camera.pos += right * state.speed * state.dtime;
+                }
+                if state.move_keys.space_press {
+                    
+                    state.camera.pos += up * state.speed * state.dtime;
+                }
+                if state.move_keys.lshift_press {
+                    
+                    state.camera.pos += -up * state.speed * state.dtime;
                 }
                 
 
