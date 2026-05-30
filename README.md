@@ -22,7 +22,7 @@ This project focuses on developing an understanding of:
 ## Planned Features
 
 ### World Systems
-- Chunk-based voxel worlds
+- Chunk-based voxel worlds ✓
 - Infinite terrain generation
 - Save/load functionality
 
