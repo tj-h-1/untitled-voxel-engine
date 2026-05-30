@@ -27,8 +27,8 @@ This project focuses on developing an understanding of:
 - Save/load functionality
 
 ### Rendering
-- Chunk meshing
-- Face culling
+- Chunk meshing ✓
+- Face culling ✓
 - Greedy meshing
 - Frustum culling
 - Instanced rendering
