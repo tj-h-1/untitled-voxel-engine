@@ -33,8 +33,7 @@ use wgpu::TextureFormat;
 use wgpu::CompareFunction;
 use wgpu::StencilState;
 
-
-use crate::vertex::Vertex;
+use crate::chunk::Vertex;
 
 
 

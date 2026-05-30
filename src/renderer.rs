@@ -173,7 +173,8 @@ impl ApplicationHandler for App {
 
         
         // chunk initialisation and mesh generation
-        let chunk: Chunk = Chunk::new(IVec3::ZERO, 1);
+        let mut chunk: Chunk = Chunk::new(IVec3::ZERO, 1);
+        chunk.generate_terrain();
         let mut chunk_mesh: ChunkMesh = ChunkMesh::new();
         chunk_mesh.build_mesh(&chunk);
 

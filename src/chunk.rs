@@ -1,11 +1,25 @@
+use rand;
+
 use glam::IVec3;
 
-use crate::vertex::Vertex;
+use noise::Perlin;
+use noise::NoiseFn;
+use rand::RngExt;
 
 type Voxel = u8;
 
 const CHUNK_LEN: usize = 32;
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
+
+pub const BLOCK_AIR: u8 = 0;
+pub const BLOCK_DIRT: u8 = 1;
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Vertex {
+    pub pos: [f32; 3],
+    pub color: [f32; 3],
+}
 
 pub struct Chunk {
 
@@ -56,8 +70,30 @@ impl Chunk {
             self.voxels[index] = voxel;
         }
     }
-}
 
+    // terrain generation function that fills the chunk with voxels based on a perlin noise function
+    pub fn generate_terrain(&mut self) {
+        // unique seed randomly generated to ensure different terrain each time but shared across chunks
+        let seed: u32 = rand::rng().random();
+        let perlin: Perlin = Perlin::new(seed);
+        for x in 0..CHUNK_LEN {
+            for z in 0..CHUNK_LEN {
+                let world_x: f64 = (self.coords.x as f64 * CHUNK_LEN as f64) + x as f64;
+                let world_z: f64 = (self.coords.z as f64 * CHUNK_LEN as f64) + z as f64;
+                let height: i32 = (perlin.get([world_x / 50.0, world_z / 50.0]) * 10.0).floor() as i32 + 15; // scale and shift noise to get height
+                for y in 0..CHUNK_LEN {
+                    let world_y: i32 = (self.coords.y * CHUNK_LEN as i32) + y as i32;
+                    if world_y <= height {
+                        self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_DIRT);
+                    } else {
+                        self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_AIR);
+                    }
+                }
+            }
+        }
+    }
+}
+    
 pub struct ChunkMesh {
 
     pub vertices: Vec<Vertex>,
@@ -84,6 +120,7 @@ impl ChunkMesh {
 
                         if voxel != 0 { // if the voxel is not empty
                             // generate vertices and indices 
+                            // and only render face if neighbour voxel is empty or out of bounds
                             // face 1
                             if chunk.get_voxel(local_coords + IVec3::new(0, 0, 1)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
