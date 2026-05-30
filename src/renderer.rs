@@ -64,13 +64,14 @@ use winit::window::CursorGrabMode;
 use pollster::FutureExt;
 
 use glam::Vec3;
+use glam::IVec3;
 
 use crate::camera::Camera;
 use crate::camera::CameraUniform;
 
 use crate::pipeline;
-use crate::vertex::INDICES;
-use crate::vertex::VERTICES;
+use crate::chunk::Chunk;
+use crate::chunk::ChunkMesh;
 
 use crate::input::MoveKeys;
 
@@ -91,6 +92,8 @@ pub struct RenderState {
     fps_timer: f32,
     last_frame: Instant,
     dtime: f32,
+
+    chunk_mesh: ChunkMesh,
 
     depth_view: TextureView,
     depth_texture: Texture,
@@ -168,18 +171,23 @@ impl ApplicationHandler for App {
         // apply the set surface configuration
         surface.configure(&device, &surface_config);
 
+        
+        // chunk initialisation and mesh generation
+        let chunk: Chunk = Chunk::new(IVec3::ZERO, 1);
+        let mut chunk_mesh: ChunkMesh = ChunkMesh::new();
+        chunk_mesh.build_mesh(&chunk);
 
         // --- Rendering Pipeline initialisation ---
 
         let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor { 
             label: Some("Index Buffer"),
-            contents: cast_slice(&INDICES),
+            contents: cast_slice(&chunk_mesh.indices),
             usage: BufferUsages::INDEX,
         });
 
         let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor { 
             label: Some("Vertex Buffer"),
-            contents: cast_slice(&VERTICES),
+            contents: cast_slice(&chunk_mesh.vertices),
             usage: BufferUsages::VERTEX,
         });
 
@@ -243,12 +251,12 @@ impl ApplicationHandler for App {
 
 
         let render_pipeline: RenderPipeline = pipeline::create_pipeline(&device, &surface_config, &bind_group_layout);
-        
-        // grab cursor for looking around in 3d space
+
+        // --- general timing and input initialisation ---
         window.set_cursor_grab(CursorGrabMode::Locked).ok();
         window.set_cursor_visible(false);
 
-        // initialisation
+        
         let last_frame: Instant = Instant::now();
         let fps_timer: f32 = Duration::ZERO.as_secs_f32();
         let fps_count: i32 = 0;
@@ -273,6 +281,8 @@ impl ApplicationHandler for App {
             bind_group,
             depth_texture,
             depth_view,
+
+            chunk_mesh,
 
             last_frame,
             fps_timer,
@@ -469,10 +479,10 @@ impl ApplicationHandler for App {
 
                 render_pass.set_pipeline(&state.render_pipeline);
                 render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
-                render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint16);
+                render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint32);
                 render_pass.set_bind_group(0, &state.bind_group, &[]); 
                 
-                render_pass.draw_indexed(0..36, 0, 0..1);
+                render_pass.draw_indexed(0..state.chunk_mesh.indices.len() as u32, 0, 0..1);
 
                 // drop the borrow of render_pass
                 drop(render_pass);
