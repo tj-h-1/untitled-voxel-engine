@@ -94,6 +94,7 @@ pub struct RenderState {
     dtime: f32,
 
     chunk_mesh: ChunkMesh,
+    chunk: Chunk,
 
     depth_view: TextureView,
     depth_texture: Texture,
@@ -173,7 +174,7 @@ impl ApplicationHandler for App {
 
         
         // chunk initialisation and mesh generation
-        let mut chunk: Chunk = Chunk::new(IVec3::ZERO, 1);
+        let mut chunk: Chunk = Chunk::new(IVec3::ZERO);
         chunk.generate_terrain();
         let mut chunk_mesh: ChunkMesh = ChunkMesh::new();
         chunk_mesh.build_mesh(&chunk);
@@ -263,7 +264,7 @@ impl ApplicationHandler for App {
         let fps_count: i32 = 0;
         let dtime: f32 = Duration::ZERO.as_secs_f32();
         let move_keys: MoveKeys = MoveKeys::new();
-        let speed: f32 = 5.0;
+        let speed: f32 = 10.0;
         let sensitivity: f32 = 0.003;
 
         // store stuff for later use
@@ -283,6 +284,7 @@ impl ApplicationHandler for App {
             depth_texture,
             depth_view,
 
+            chunk,
             chunk_mesh,
 
             last_frame,
@@ -364,6 +366,23 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(KeyCode::KeyD) => state.move_keys.d_press = pressed,
                     PhysicalKey::Code(KeyCode::Space) => state.move_keys.space_press = pressed,
                     PhysicalKey::Code(KeyCode::ShiftLeft) => state.move_keys.lshift_press = pressed,
+                    // clear all vertices and indices and reload chunk mesh with new terrain generation for testing purposes when F1 is pressed
+                    PhysicalKey::Code(KeyCode::F1) => {
+                        state.chunk_mesh.vertices.clear();
+                        state.chunk_mesh.indices.clear();
+                        state.chunk.generate_terrain();
+                        state.chunk_mesh.build_mesh(&state.chunk);
+                        state.vertex_buffer = state.device.create_buffer_init(&BufferInitDescriptor { 
+                            label: Some("Vertex Buffer"),
+                            contents: cast_slice(&state.chunk_mesh.vertices),
+                            usage: BufferUsages::VERTEX,
+                        });
+                        state.index_buffer = state.device.create_buffer_init(&BufferInitDescriptor { 
+                            label: Some("Index Buffer"),
+                            contents: cast_slice(&state.chunk_mesh.indices),
+                            usage: BufferUsages::INDEX,
+                        });
+                    }
                     PhysicalKey::Code(KeyCode::Escape) => event_loop.exit(),
                     _ => {}
                 }

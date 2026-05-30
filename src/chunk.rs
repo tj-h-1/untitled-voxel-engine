@@ -30,10 +30,10 @@ pub struct Chunk {
 
 impl Chunk {
     
-    pub fn new(coords: IVec3, b_type: i32) -> Self {
+    pub fn new(coords: IVec3) -> Self {
         Self {
             coords,
-            voxels: [b_type as Voxel; CHUNK_SIZE],
+            voxels: [BLOCK_AIR; CHUNK_SIZE],
         }
     }
 
