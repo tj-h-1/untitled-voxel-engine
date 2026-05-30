@@ -1,8 +1,8 @@
 # Untitled Voxel Engine (UVE)
 
-A voxel engine built in Rust using WGPU.
+A voxel engine i built in rust using wgpu.
 
-This project exists primarily as a way for me to learn Rust and modern graphics programming from the ground up. Rather than using an existing game engine, I am building the core systems myself to better understand how real-time rendering works.
+This project exists primarily as a way for me to learn rust and modern graphics programming from the ground up. Rather than using an existing game engine, I am building the core systems myself to better understand how real-time rendering works.
 
 ## Current Features
 
@@ -22,7 +22,7 @@ This project exists primarily as a way for me to learn Rust and modern graphics 
 
 This project focuses on developing an understanding of:
 
-- Rust and systems programming
+- rust and systems programming
 - GPU communication
 - Shader programming
 - 3D mathematics
@@ -46,7 +46,7 @@ This project focuses on developing an understanding of:
 - Greedy meshing
 - Frustum culling
 - Instanced rendering
-- Texture atlases
+- Ambient Occlusion
 
 ### Performance
 - Multithreaded chunk generation
@@ -55,4 +55,4 @@ This project focuses on developing an understanding of:
 
 ## Purpose
 
-The goal of UVE is not just to create a voxel engine, but to understand the technology behind one. Each feature is implemented as a learning exercise, helping build knowledge of graphics programming, engine architecture, and Rust development.
+The goal of UVE is not just to create a voxel engine, but to understand the technology behind one. Each feature is implemented as a learning exercise, helping build knowledge of graphics programming, engine architecture, and rust development.
