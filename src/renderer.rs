@@ -16,7 +16,7 @@ use wgpu::DeviceDescriptor;
 use wgpu::IndexFormat;
 use wgpu::Instance;
 use wgpu::Operations;
-use wgpu::PresentMode::Fifo;
+use wgpu::PresentMode::Immediate;
 use wgpu::Queue;
 use wgpu::RenderPass;
 use wgpu::RenderPassColorAttachment;
@@ -163,7 +163,7 @@ impl ApplicationHandler for App {
                 format: surface_caps.formats[0],
                 width: window_size.width,
                 height: window_size.height,
-                present_mode: Fifo,
+                present_mode: Immediate,
                 desired_maximum_frame_latency: 2,
                 alpha_mode: Auto,
                 view_formats: vec![],

@@ -13,6 +13,7 @@ const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
 
 pub const BLOCK_AIR: u8 = 0;
 pub const BLOCK_DIRT: u8 = 1;
+pub const BLOCK_STONE: u8 = 2;
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -83,10 +84,12 @@ impl Chunk {
                 let height: i32 = (perlin.get([world_x / 50.0, world_z / 50.0]) * 10.0).floor() as i32 + 15; // scale and shift noise to get height
                 for y in 0..CHUNK_LEN {
                     let world_y: i32 = (self.coords.y * CHUNK_LEN as i32) + y as i32;
-                    if world_y <= height {
+                    if world_y > height {
+                        self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_AIR);
+                    } else if  world_y >= height - 6 {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_DIRT);
                     } else {
-                        self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_AIR);
+                        self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_STONE);
                     }
                 }
             }
@@ -122,42 +125,43 @@ impl ChunkMesh {
                             // generate vertices and indices 
                             // and only render face if neighbour voxel is empty or out of bounds
                             // face 1
+                            let color: [f32; 3] = block_color(voxel);
                             if chunk.get_voxel(local_coords + IVec3::new(0, 0, 1)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 + 0.5], color: [0.0, 0.0, 1.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 + 0.5], color: [0.0, 1.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 + 0.5], color: [1.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5], color: [0.0, 0.0, 0.0],}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 + 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 + 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 + 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5], color: color,}); 
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                             
                             // face 2
                             if chunk.get_voxel(local_coords + IVec3::new(0, 0, -1)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 - 0.5], color: [0.0, 0.0, 1.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 - 0.5], color: [0.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 - 0.5], color: [1.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 - 0.5], color: [0.0, 1.0, 0.0],}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 - 0.5], color: color,}); 
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                             
                             // face 3
                             if chunk.get_voxel(local_coords + IVec3::new(-1, 0, 0)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 + 0.5], color: [0.0, 0.0, 1.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 - 0.5], color: [0.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 - 0.5], color: [1.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 + 0.5], color: [0.0, 1.0, 0.0],});
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 + 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 + 0.5], color: color,});
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
 
                             // face 4
                             if chunk.get_voxel(local_coords + IVec3::new(1, 0, 0)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5], color: [0.0, 0.0, 1.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 + 0.5], color: [0.0, 1.0, 0.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 - 0.5], color: [1.0, 0.0, 0.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 - 0.5], color: [0.0, 0.0, 0.0],});
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 + 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 - 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 - 0.5], color: color,});
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                             
@@ -165,25 +169,35 @@ impl ChunkMesh {
                             // face 5
                             if chunk.get_voxel(local_coords + IVec3::new(0, 1, 0)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 + 0.5], color: [0.0, 0.0, 1.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5], color: [0.0, 1.0, 0.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 - 0.5], color: [1.0, 0.0, 0.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 - 0.5], color: [0.0, 0.0, 0.0],});
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 + 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 + 0.5, z as f32 - 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 + 0.5, z as f32 - 0.5], color: color,});
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
 
                             // face 6
                             if chunk.get_voxel(local_coords + IVec3::new(0, -1, 0)).unwrap_or(0) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 + 0.5], color: [0.0, 0.0, 1.0],});
-                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 - 0.5], color: [0.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 - 0.5], color: [1.0, 0.0, 0.0],}); 
-                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 + 0.5], color: [0.0, 1.0, 0.0],}); 
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 + 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [x as f32 - 0.5, y as f32 - 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [x as f32 + 0.5, y as f32 - 0.5, z as f32 + 0.5], color: color,}); 
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                     }
                 }
             }
         }
+    }
+}
+
+pub fn block_color(block_type: Voxel) -> [f32; 3] {
+
+    match block_type {
+        BLOCK_AIR => [0.0, 0.0, 1.0],
+        BLOCK_DIRT => [0.074, 0.0353, 0.0275],
+        BLOCK_STONE => [0.1, 0.1, 0.1],
+        _ => [1.0, 0.0, 1.0],
     }
 }
