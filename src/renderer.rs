@@ -64,14 +64,12 @@ use winit::window::CursorGrabMode;
 use pollster::FutureExt;
 
 use glam::Vec3;
-use glam::IVec3;
 
 use crate::camera::Camera;
 use crate::camera::CameraUniform;
 
 use crate::pipeline;
-use crate::chunk::Chunk;
-use crate::chunk::ChunkMesh;
+use crate::world::World;
 
 use crate::input::MoveKeys;
 
@@ -93,8 +91,7 @@ pub struct RenderState {
     last_frame: Instant,
     dtime: f32,
 
-    chunk_mesh: ChunkMesh,
-    chunk: Chunk,
+    world: World,
 
     depth_view: TextureView,
     depth_texture: Texture,
@@ -103,8 +100,7 @@ pub struct RenderState {
     camera_uniform: CameraUniform,
     camera: Camera,
     render_pipeline: RenderPipeline,
-    index_buffer: Buffer,
-    vertex_buffer: Buffer,
+    chunk_buffers: Vec<(Buffer, Buffer, u32)>,
     surface_config: SurfaceConfiguration,
     queue: Queue,
     device: Device,
@@ -173,25 +169,35 @@ impl ApplicationHandler for App {
         surface.configure(&device, &surface_config);
 
         
-        // chunk initialisation and mesh generation
-        let mut chunk: Chunk = Chunk::new(IVec3::ZERO);
-        chunk.generate_terrain();
-        let mut chunk_mesh: ChunkMesh = ChunkMesh::new();
-        chunk_mesh.build_mesh(&chunk);
+        // world initialisation and chunk generation
+        let mut world: crate::world::World = crate::world::World::new();
+        world.generate_seed();
+        world.build_chunks();
+        world.build_meshes();
 
         // --- Rendering Pipeline initialisation ---
 
-        let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor { 
-            label: Some("Index Buffer"),
-            contents: cast_slice(&chunk_mesh.indices),
-            usage: BufferUsages::INDEX,
-        });
+        let chunk_buffers = 
+            world.meshes.iter()
+            .filter(|(_, mesh)| !mesh
+            .indices.is_empty())
+            .map(|(pos, mesh)| {
 
-        let vertex_buffer: wgpu::Buffer = device.create_buffer_init(&BufferInitDescriptor { 
-            label: Some("Vertex Buffer"),
-            contents: cast_slice(&chunk_mesh.vertices),
-            usage: BufferUsages::VERTEX,
-        });
+            let vertex_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor {
+
+                label: Some(&format!("Vertex Buffer for chunk at position {pos}")),
+                contents: cast_slice(&mesh.vertices), 
+                usage: BufferUsages::VERTEX,
+            });
+            let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor {
+
+                label: Some(&format!("Index Buffer for chunk at position {pos}")),
+                contents: cast_slice(&mesh.indices), 
+                usage: BufferUsages::INDEX,
+            });
+
+            (vertex_buffer, index_buffer, mesh.indices.len() as u32)
+        }).collect();
 
         // initialise a camera
         let camera: Camera = Camera {
@@ -264,7 +270,7 @@ impl ApplicationHandler for App {
         let fps_count: i32 = 0;
         let dtime: f32 = Duration::ZERO.as_secs_f32();
         let move_keys: MoveKeys = MoveKeys::new();
-        let speed: f32 = 10.0;
+        let speed: f32 = 1000.0;
         let sensitivity: f32 = 0.003;
 
         // store stuff for later use
@@ -275,8 +281,7 @@ impl ApplicationHandler for App {
             queue,
             surface_config,
             render_pipeline,
-            vertex_buffer,
-            index_buffer,
+            chunk_buffers,
             camera,
             camera_uniform,
             uniform_buffer,
@@ -284,8 +289,7 @@ impl ApplicationHandler for App {
             depth_texture,
             depth_view,
 
-            chunk,
-            chunk_mesh,
+            world,
 
             last_frame,
             fps_timer,
@@ -318,8 +322,13 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => {
 
                 println!("Event: CloseRequested; Closing Engine.");
+                // flush all pending gpu work before exiting
+                if let Some(state) = &self.state {
+                    state.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                }
                 event_loop.exit();
             }
+        
             WindowEvent::Resized(new_size) => {
 
                 if new_size.width > 0 && new_size.height > 0 {
@@ -367,22 +376,23 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(KeyCode::Space) => state.move_keys.space_press = pressed,
                     PhysicalKey::Code(KeyCode::ShiftLeft) => state.move_keys.lshift_press = pressed,
                     // clear all vertices and indices and reload chunk mesh with new terrain generation for testing purposes when F1 is pressed
-                    PhysicalKey::Code(KeyCode::F1) => {
-                        state.chunk_mesh.vertices.clear();
-                        state.chunk_mesh.indices.clear();
-                        state.chunk.generate_terrain();
-                        state.chunk_mesh.build_mesh(&state.chunk);
-                        state.vertex_buffer = state.device.create_buffer_init(&BufferInitDescriptor { 
-                            label: Some("Vertex Buffer"),
-                            contents: cast_slice(&state.chunk_mesh.vertices),
-                            usage: BufferUsages::VERTEX,
-                        });
-                        state.index_buffer = state.device.create_buffer_init(&BufferInitDescriptor { 
-                            label: Some("Index Buffer"),
-                            contents: cast_slice(&state.chunk_mesh.indices),
-                            usage: BufferUsages::INDEX,
-                        });
-                    }
+                    //PhysicalKey::Code(KeyCode::F1) => {
+                    //    state.world.meshes.get_mut(&IVec3::ZERO).unwrap().0.clear();
+                    //    state.world.meshes.get_mut(&IVec3::ZERO).unwrap().1.clear();
+                    //    state.world.chunks.get_mut(&IVec3::ZERO).unwrap().generate_terrain(state.world.seed);
+                    //    state.world.meshes.get_mut(&IVec3::ZERO).unwrap().0.clear();
+                    //    state.world.meshes.get_mut(&IVec3::ZERO).unwrap().1.clear();
+                    //    state.vertex_buffer = state.device.create_buffer_init(&BufferInitDescriptor { 
+                    //        label: Some("Vertex Buffer"),
+                    //        contents: cast_slice(&state.world.meshes.get(&IVec3::ZERO).unwrap().0),
+                    //        usage: BufferUsages::VERTEX,
+                    //    });
+                    //    state.index_buffer = state.device.create_buffer_init(&BufferInitDescriptor { 
+                    //        label: Some("Index Buffer"),
+                    //        contents: cast_slice(&state.world.meshes.get(&IVec3::ZERO).unwrap().1),
+                    //        usage: BufferUsages::INDEX,
+                    //    });
+                    //}
                     PhysicalKey::Code(KeyCode::Escape) => event_loop.exit(),
                     _ => {}
                 }
@@ -498,11 +508,13 @@ impl ApplicationHandler for App {
                     .update_view_proj(&state.camera, &state.surface_config);
 
                 render_pass.set_pipeline(&state.render_pipeline);
-                render_pass.set_vertex_buffer(0, state.vertex_buffer.slice(..));
-                render_pass.set_index_buffer(state.index_buffer.slice(..), IndexFormat::Uint32);
-                render_pass.set_bind_group(0, &state.bind_group, &[]); 
+                render_pass.set_bind_group(0, &state.bind_group, &[]);
+                for (vb, ib, index_count) in &state.chunk_buffers {
+                    render_pass.set_vertex_buffer(0, vb.slice(..));
+                    render_pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
+                    render_pass.draw_indexed(0..*index_count, 0, 0..1);
+                }
                 
-                render_pass.draw_indexed(0..state.chunk_mesh.indices.len() as u32, 0, 0..1);
 
                 // drop the borrow of render_pass
                 drop(render_pass);

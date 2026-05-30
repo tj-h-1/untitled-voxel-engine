@@ -42,7 +42,7 @@ impl Camera {
             60.0_f32.to_radians(),
             surface_config.width as f32 / surface_config.height as f32,
             0.1,
-            100.0,
+            10000.0,
         );
         proj_mat
     }
