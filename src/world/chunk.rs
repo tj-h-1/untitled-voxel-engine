@@ -5,23 +5,16 @@ use noise::NoiseFn;
 
 use std::collections::HashMap;
 
-type Voxel = u8;
+use crate::renderer::vertex::Vertex;
+use crate::world::block::Voxel;
+use crate::world::block::BLOCK_AIR;
+use crate::world::block::BLOCK_GRASS;
+use crate::world::block::BLOCK_DIRT;
+use crate::world::block::BLOCK_STONE;
+use crate::world::block::block_color;
 
 pub const CHUNK_LEN: usize = 32;
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
-
-pub const BLOCK_AIR: u8 = 0;
-pub const BLOCK_GRASS: u8 = 1;
-pub const BLOCK_DIRT: u8 = 2;
-pub const BLOCK_STONE: u8 = 3;
-
-
-#[repr(C)]
-#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Vertex {
-    pub pos: [f32; 3],
-    pub color: [f32; 3],
-}
 
 pub struct Chunk {
 
@@ -201,16 +194,6 @@ impl ChunkMesh {
     }
 }
 
-pub fn block_color(block_type: Voxel) -> [f32; 3] {
-
-    match block_type {
-        BLOCK_AIR => [0.0, 0.0, 1.0],
-        BLOCK_GRASS => [0.074, 0.08, 0.0275],
-        BLOCK_DIRT => [0.074, 0.0353, 0.0275],
-        BLOCK_STONE => [0.1, 0.1, 0.1],
-        _ => [1.0, 0.0, 1.0],
-    }
-}
 
 // check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
     pub fn get_voxel_global(chunks: &HashMap<IVec3, Chunk>, chunk_coords: IVec3, local_coords: IVec3) -> Voxel {

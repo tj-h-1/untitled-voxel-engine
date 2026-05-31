@@ -5,7 +5,7 @@ use crate::world::chunk::Chunk;
 use crate::world::chunk::ChunkMesh;
 
 
-const RENDER_DISTANCE: i32 = 5; // how many chunks away from the player to load
+const RENDER_DISTANCE: i32 = 1; // how many chunks away from the player to load
 
 pub struct World {
 
@@ -72,5 +72,10 @@ impl World {
             mesh.build_mesh(&self.chunks[&pos], &self.chunks);
             self.meshes.insert(pos, mesh);
         }
+    }
+
+    pub fn get_chunk_data(&self, chunk_pos: IVec3) -> &ChunkMesh {
+        // get the mesh data for a chunk at the given position
+        &self.meshes[&chunk_pos]
     }
 }

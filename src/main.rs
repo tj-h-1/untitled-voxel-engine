@@ -2,6 +2,7 @@ mod renderer;
 mod world;
 mod input;
 mod camera;
+mod player;
 
 use winit::event_loop::EventLoop;
 

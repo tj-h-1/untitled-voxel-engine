@@ -1,5 +1,3 @@
-use std::mem::size_of;
-
 use wgpu::BlendState;
 use wgpu::ColorTargetState;
 use wgpu::ColorWrites;
@@ -21,19 +19,16 @@ use wgpu::RenderPipelineDescriptor;
 use wgpu::SurfaceConfiguration;
 use wgpu::VertexState;
 use wgpu::BindGroupLayout;
-use wgpu::VertexAttribute;
-use wgpu::VertexBufferLayout;
-use wgpu::VertexFormat;
-use wgpu::VertexStepMode;
+
 use wgpu::ShaderModule;
 use wgpu::ShaderModuleDescriptor;
 use wgpu::ShaderSource;
-use wgpu::BufferAddress;
 use wgpu::TextureFormat;
 use wgpu::CompareFunction;
 use wgpu::StencilState;
 
-use crate::world::chunk::Vertex;
+use crate::renderer::vertex;
+
 
 
 
@@ -47,29 +42,14 @@ pub fn create_pipeline(
             source: ShaderSource::Wgsl(include_str!("../../assets/view.wgsl").into()),
         });
 
-        let vertex_buffer_layout: VertexBufferLayout<'_> = VertexBufferLayout {
-            array_stride: size_of::<Vertex>() as BufferAddress,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &[
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: 0,
-                    shader_location: 0,
-                },
-                VertexAttribute {
-                    format: VertexFormat::Float32x3,
-                    offset: size_of::<[f32; 3]>() as BufferAddress,
-                    shader_location: 1,
-                },
-            ],
-        };
-
         let render_pipeline_layout: PipelineLayout =
             device.create_pipeline_layout(&PipelineLayoutDescriptor {
                 label: Some("Render Pipeline Layout"),
                 bind_group_layouts: &[&bind_group_layout],
                 immediate_size: 0,
         });
+
+        let vertex_buffer_layout = vertex::vertex_buffer_layout();
 
         let render_pipeline: RenderPipeline =
             device.create_render_pipeline(&RenderPipelineDescriptor {
