@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 use std::time::Duration;
+use std::collections::HashSet;
 
 use bytemuck::cast_slice;
 
@@ -60,24 +61,23 @@ use winit::window::WindowId;
 use winit::keyboard::PhysicalKey;
 use winit::window::CursorGrabMode;
 
-
 use pollster::FutureExt;
 
 use glam::Vec3;
 use glam::IVec3;
 use glam::Mat4;
 
-use crate::camera::Camera;
-use crate::camera::CameraUniform;
+use crate::camera::camera::Camera;
+use crate::camera::camera::CameraUniform;
 
-use crate::pipeline;
-use crate::world::World;
+use crate::renderer::pipeline;
 
-use crate::input::MoveKeys;
+use crate::input::input::MoveKeys;
 
-use crate::frustum::Frustum;
+use crate::camera::frustum::Frustum;
 
-use crate::chunk::CHUNK_LEN;
+use crate::world::chunk::CHUNK_LEN;
+use crate::world::world::World;
 
 #[derive(Default)]
 
@@ -97,6 +97,7 @@ pub struct RenderState {
     last_frame: Instant,
     dtime: f32,
 
+    last_player_chunk: IVec3,
     world: World,
 
     depth_view: TextureView,
@@ -176,7 +177,7 @@ impl ApplicationHandler for App {
 
         
         // world initialisation and chunk generation
-        let mut world: crate::world::World = crate::world::World::new();
+        let mut world: World = World::new();
         world.generate_seed();
 
         // --- Rendering Pipeline initialisation ---
@@ -294,6 +295,7 @@ impl ApplicationHandler for App {
             depth_view,
 
             world,
+            last_player_chunk: IVec3::MAX,
 
             last_frame,
             fps_timer,
@@ -515,13 +517,29 @@ impl ApplicationHandler for App {
                     .update_view_proj(&state.camera, &state.surface_config);
 
                 let player_chunk = (state.camera.pos / CHUNK_LEN as f32).floor().as_ivec3();
-                state.world.update(player_chunk);
 
-                let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));
-                
-                state.chunk_buffers = state.world.meshes.iter()
-                    .filter(|(_, mesh)| !mesh.indices.is_empty())
-                    .map(|(pos, mesh)| { 
+                if player_chunk != state.last_player_chunk {
+                    state.last_player_chunk = player_chunk;
+
+                    // figure out which chunks were added or removed
+                    let before: HashSet<IVec3> = state.world.meshes.keys().copied().collect();
+                    state.world.update(player_chunk);
+                    let after: HashSet<IVec3> = state.world.meshes.keys().copied().collect();
+
+                    // remove buffers for unloaded chunks
+                    state.chunk_buffers.retain(|(pos, _, _, _)| {
+                        state.world.meshes.get(pos)
+                            .map(|m| !m.indices.is_empty())
+                            .unwrap_or(false)
+                    });
+
+                    // add buffers for newly loaded chunks
+                    for pos in after.difference(&before) {
+                        // create buffers for just this chunk and push to chunk_buffers
+                        let mesh = state.world.meshes.get(pos).unwrap();
+                        if mesh.indices.is_empty() {
+                            continue; // skip empty meshes
+                        }
                         let vertex_buffer: Buffer = state.device.create_buffer_init(&BufferInitDescriptor {
 
                             label: Some(&format!("Vertex Buffer for chunk at position {pos}")),
@@ -534,9 +552,11 @@ impl ApplicationHandler for App {
                             contents: cast_slice(&mesh.indices), 
                             usage: BufferUsages::INDEX,
                         });
+                        state.chunk_buffers.push((*pos, vertex_buffer, index_buffer, mesh.indices.len() as u32));
+                    }
+                }
 
-                        (*pos, vertex_buffer, index_buffer, mesh.indices.len() as u32)
-                }).collect();
+                let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));
 
                 render_pass.set_pipeline(&state.render_pipeline);
                 render_pass.set_bind_group(0, &state.bind_group, &[]);

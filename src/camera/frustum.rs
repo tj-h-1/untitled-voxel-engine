@@ -3,7 +3,7 @@ use glam::Vec3;
 use glam::Vec4;
 use glam::IVec3;
 
-use crate::chunk::CHUNK_LEN;
+use crate::world::chunk::CHUNK_LEN;
 pub struct Frustum {
     pub planes: [Vec4; 6],
 }

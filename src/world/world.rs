@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use glam::IVec3;
 use rand::RngExt;
-use crate::chunk::Chunk;
-use crate::chunk::ChunkMesh;
+use crate::world::chunk::Chunk;
+use crate::world::chunk::ChunkMesh;
 
 
-const RENDER_DISTANCE: i32 = 1; // how many chunks away from the player to load
+const RENDER_DISTANCE: i32 = 5; // how many chunks away from the player to load
 
 pub struct World {
 

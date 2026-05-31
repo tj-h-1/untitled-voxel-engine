@@ -1,14 +1,11 @@
-mod camera;
-mod input;
-mod pipeline;
 mod renderer;
-mod chunk;
 mod world;
-mod frustum;
+mod input;
+mod camera;
 
 use winit::event_loop::EventLoop;
 
-use crate::renderer::App;
+use crate::renderer::renderer::App;
 
 fn main() {
     // initialise the main event loop

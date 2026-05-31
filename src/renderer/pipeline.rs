@@ -33,7 +33,7 @@ use wgpu::TextureFormat;
 use wgpu::CompareFunction;
 use wgpu::StencilState;
 
-use crate::chunk::Vertex;
+use crate::world::chunk::Vertex;
 
 
 
@@ -44,7 +44,7 @@ pub fn create_pipeline(
 ) -> RenderPipeline {
     let shader: ShaderModule = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Shader"),
-            source: ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
+            source: ShaderSource::Wgsl(include_str!("../../assets/view.wgsl").into()),
         });
 
         let vertex_buffer_layout: VertexBufferLayout<'_> = VertexBufferLayout {
