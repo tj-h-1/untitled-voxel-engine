@@ -50,7 +50,7 @@ impl World {
         // build all chunks in the world
         for x in 0..WORLD_SIZE {
             for y in 0..WORLD_SIZE {
-                for z in 0..WORLD_SIZE {
+                for z in 0..16 {
                     let chunk_pos: IVec3 = IVec3::new(x, y, z);
                     self.generate_chunk(chunk_pos);
                 }
