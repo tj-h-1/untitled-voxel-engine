@@ -39,7 +39,7 @@ impl Camera {
     pub fn build_proj_mat(surface_config: &SurfaceConfiguration) -> Mat4 {
 
         let proj_mat: Mat4 = Mat4::perspective_rh(
-            60.0_f32.to_radians(),
+            90.0_f32.to_radians(),
             surface_config.width as f32 / surface_config.height as f32,
             0.1,
             10000.0,

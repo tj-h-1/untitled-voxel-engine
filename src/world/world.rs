@@ -108,8 +108,7 @@ impl World {
         }
         remeshed
     }
-    
-    
+
     pub fn get_chunk_data(&self, chunk_pos: IVec3) -> &ChunkMesh {
         // get the mesh data for a chunk at the given position
         &self.meshes[&chunk_pos]
