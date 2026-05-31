@@ -4,6 +4,7 @@ mod pipeline;
 mod renderer;
 mod chunk;
 mod world;
+mod frustum;
 
 use winit::event_loop::EventLoop;
 

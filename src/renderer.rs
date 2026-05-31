@@ -64,14 +64,19 @@ use winit::window::CursorGrabMode;
 use pollster::FutureExt;
 
 use glam::Vec3;
+use glam::IVec3;
+use glam::Mat4;
 
 use crate::camera::Camera;
 use crate::camera::CameraUniform;
 
+use crate::frustum;
 use crate::pipeline;
 use crate::world::World;
 
 use crate::input::MoveKeys;
+
+use crate::frustum::Frustum;
 
 #[derive(Default)]
 
@@ -100,7 +105,7 @@ pub struct RenderState {
     camera_uniform: CameraUniform,
     camera: Camera,
     render_pipeline: RenderPipeline,
-    chunk_buffers: Vec<(Buffer, Buffer, u32)>,
+    chunk_buffers: Vec<(IVec3, Buffer, Buffer, u32)>,
     surface_config: SurfaceConfiguration,
     queue: Queue,
     device: Device,
@@ -196,7 +201,7 @@ impl ApplicationHandler for App {
                 usage: BufferUsages::INDEX,
             });
 
-            (vertex_buffer, index_buffer, mesh.indices.len() as u32)
+            (*pos, vertex_buffer, index_buffer, mesh.indices.len() as u32)
         }).collect();
 
         // initialise a camera
@@ -350,6 +355,7 @@ impl ApplicationHandler for App {
                         usage: TextureUsages::RENDER_ATTACHMENT,
                         view_formats: &[],
                     });
+                    let depth_view = depth_texture.create_view(&TextureViewDescriptor::default());
                 
                     // apply surface config
                     state
@@ -360,6 +366,8 @@ impl ApplicationHandler for App {
                         .create_view(&TextureViewDescriptor::default());
                     state.
                         depth_texture = depth_texture;
+                    state.
+                        depth_view = depth_view;
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -509,13 +517,15 @@ impl ApplicationHandler for App {
 
                 render_pass.set_pipeline(&state.render_pipeline);
                 render_pass.set_bind_group(0, &state.bind_group, &[]);
-                for (vb, ib, index_count) in &state.chunk_buffers {
-                    render_pass.set_vertex_buffer(0, vb.slice(..));
-                    render_pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
-                    render_pass.draw_indexed(0..*index_count, 0, 0..1);
+                let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));
+                for (chunk_pos, vb, ib, index_count) in &state.chunk_buffers {
+                    if frustum.is_chunk_visible(*chunk_pos) {
+                        render_pass.set_vertex_buffer(0, vb.slice(..));
+                        render_pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
+                        render_pass.draw_indexed(0..*index_count, 0, 0..1);
+                    }
                 }
-                
-
+                 
                 // drop the borrow of render_pass
                 drop(render_pass);
 

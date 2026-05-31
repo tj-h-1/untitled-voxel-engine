@@ -5,7 +5,7 @@ use crate::chunk::Chunk;
 use crate::chunk::ChunkMesh;
 
 
-const WORLD_SIZE: i32 = 32; // number of chunks in each dimension (total chunks = WORLD_SIZE^3)
+const WORLD_SIZE: i32 = 16; // number of chunks in each dimension (total chunks = WORLD_SIZE^3)
 
 pub struct World {
 
@@ -41,7 +41,7 @@ impl World {
         // build meshes for all chunks in the world
         for (pos, chunk) in &self.chunks {
             let mut mesh = ChunkMesh::new();
-            mesh.build_mesh(&chunk);
+            mesh.build_mesh(&chunk, &self.chunks);
             self.meshes.insert(*pos, mesh);
         }
     }

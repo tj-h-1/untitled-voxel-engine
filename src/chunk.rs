@@ -3,9 +3,11 @@ use glam::IVec3;
 use noise::Perlin;
 use noise::NoiseFn;
 
+use std::collections::HashMap;
+
 type Voxel = u8;
 
-const CHUNK_LEN: usize = 32;
+pub const CHUNK_LEN: usize = 32;
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
 
 pub const BLOCK_AIR: u8 = 0;
@@ -113,7 +115,9 @@ impl ChunkMesh {
         }
     }
 
-    pub fn build_mesh(&mut self, chunk: &Chunk) {
+    
+
+    pub fn build_mesh(&mut self, chunk: &Chunk, chunks: &HashMap<IVec3, Chunk>) {
 
         // iterate through voxels in the chunk and generate vertices and indices for all visible voxel faces
         for x in 0..CHUNK_LEN {
@@ -131,7 +135,7 @@ impl ChunkMesh {
                             // and only render face if neighbour voxel is empty or out of bounds
                             // face 1
                             let color: [f32; 3] = block_color(voxel);
-                            if chunk.get_voxel(local_coords + IVec3::new(0, 0, 1)).unwrap_or(0) == 0 {
+                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 0, 1)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color,}); 
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color,}); 
@@ -141,7 +145,7 @@ impl ChunkMesh {
                             }
                             
                             // face 2
-                            if chunk.get_voxel(local_coords + IVec3::new(0, 0, -1)).unwrap_or(0) == 0 {
+                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 0, -1)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color,}); 
                                 self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color,}); 
@@ -151,7 +155,7 @@ impl ChunkMesh {
                             }
                             
                             // face 3
-                            if chunk.get_voxel(local_coords + IVec3::new(-1, 0, 0)).unwrap_or(0) == 0 {
+                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(-1, 0, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color,});
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color,}); 
@@ -161,7 +165,7 @@ impl ChunkMesh {
                             }
 
                             // face 4
-                            if chunk.get_voxel(local_coords + IVec3::new(1, 0, 0)).unwrap_or(0) == 0 {
+                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(1, 0, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
                                 self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color,}); 
                                 self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color,});
@@ -172,7 +176,7 @@ impl ChunkMesh {
                             
 
                             // face 5
-                            if chunk.get_voxel(local_coords + IVec3::new(0, 1, 0)).unwrap_or(0) == 0 {
+                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 1, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color,});
                                 self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color,});
@@ -182,7 +186,7 @@ impl ChunkMesh {
                             }
 
                             // face 6
-                            if chunk.get_voxel(local_coords + IVec3::new(0, -1, 0)).unwrap_or(0) == 0 {
+                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, -1, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color,});
                                 self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color,}); 
@@ -207,3 +211,25 @@ pub fn block_color(block_type: Voxel) -> [f32; 3] {
         _ => [1.0, 0.0, 1.0],
     }
 }
+
+// check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
+    pub fn get_voxel_global(chunks: &HashMap<IVec3, Chunk>, chunk_coords: IVec3, local_coords: IVec3) -> Voxel {
+        let mut target_chunk_coords: IVec3 = chunk_coords;
+        let mut target_local_coords: IVec3 = local_coords;
+
+        for i in 0..3 {
+            if target_local_coords[i] < 0 {
+                target_chunk_coords[i] -= 1;
+                target_local_coords[i] += CHUNK_LEN as i32;
+            } else if target_local_coords[i] >= CHUNK_LEN as i32 {
+                target_chunk_coords[i] += 1;
+                target_local_coords[i] -= CHUNK_LEN as i32;
+            }
+        }
+
+        if let Some(target_chunk) = chunks.get(&target_chunk_coords) { 
+            return target_chunk.get_voxel(target_local_coords).unwrap_or(BLOCK_AIR);
+        } else {
+            return BLOCK_AIR; // treat out-of-bounds as air
+        }
+    }
