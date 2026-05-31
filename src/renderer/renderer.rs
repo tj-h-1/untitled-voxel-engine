@@ -31,7 +31,6 @@ pub struct App {
 
 pub struct RenderState {
 
-    pub sensitivity: f32,
     pub move_keys: MoveKeys,
 
     pub fps_count: i32,

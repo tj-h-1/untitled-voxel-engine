@@ -3,9 +3,10 @@ use glam::IVec3;
 use rand::RngExt;
 use crate::world::chunk::Chunk;
 use crate::world::chunk::ChunkMesh;
+use crate::player::PLAYER_RENDER_DISTANCE;
 
 
-const RENDER_DISTANCE: i32 = 1; // how many chunks away from the player to load
+
 
 pub struct World {
 
@@ -42,9 +43,9 @@ impl World {
         let mut chunks_to_load: Vec<IVec3> = Vec::new();
         let mut chunks_to_unload: Vec<IVec3> = Vec::new();
         // load chunks that are in render distance but not currently loaded
-        for x in player_chunk.x - RENDER_DISTANCE..=player_chunk.x + RENDER_DISTANCE {
-            for y in player_chunk.y - RENDER_DISTANCE..=player_chunk.y + RENDER_DISTANCE {
-                for z in player_chunk.z - RENDER_DISTANCE..=player_chunk.z + RENDER_DISTANCE {
+        for x in player_chunk.x - PLAYER_RENDER_DISTANCE..=player_chunk.x + PLAYER_RENDER_DISTANCE {
+            for y in player_chunk.y - PLAYER_RENDER_DISTANCE..=player_chunk.y + PLAYER_RENDER_DISTANCE {
+                for z in player_chunk.z - PLAYER_RENDER_DISTANCE..=player_chunk.z + PLAYER_RENDER_DISTANCE {
                     let chunk_pos: IVec3 = IVec3::new(x, y, z);
                     if !self.chunks.contains_key(&chunk_pos) {
                         chunks_to_load.push(chunk_pos);
@@ -54,9 +55,9 @@ impl World {
         }
         // unload chunks that are outside the render distance and currently loaded
         for chunk_pos in self.chunks.keys() {
-            if (chunk_pos.x - player_chunk.x).abs() > RENDER_DISTANCE
-                || (chunk_pos.y - player_chunk.y).abs() > RENDER_DISTANCE
-                || (chunk_pos.z - player_chunk.z).abs() > RENDER_DISTANCE
+            if (chunk_pos.x - player_chunk.x).abs() > PLAYER_RENDER_DISTANCE
+                || (chunk_pos.y - player_chunk.y).abs() > PLAYER_RENDER_DISTANCE
+                || (chunk_pos.z - player_chunk.z).abs() > PLAYER_RENDER_DISTANCE
             {
                 chunks_to_unload.push(*chunk_pos);
             }

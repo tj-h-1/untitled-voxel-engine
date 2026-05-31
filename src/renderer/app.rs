@@ -23,7 +23,7 @@ use winit::{
 use glam::{IVec3, Vec3};
 
 use crate::input::input::MoveKeys;
-use crate::player::apply_movement;
+use crate::player::{PLAYER_SENSITIVITY, apply_movement};
 use crate::renderer::chunk_pass;
 use crate::renderer::context::{gpu_init, render_pipeline_init, window_init};
 use crate::renderer::pipeline::create_pipeline;
@@ -91,7 +91,6 @@ impl ApplicationHandler for App {
         let fps_count: i32 = 0;
         let dtime: f32 = Duration::ZERO.as_secs_f32();
         let move_keys: MoveKeys = MoveKeys::new();
-        let sensitivity: f32 = 0.003;
 
         // store stuff for later use
         self.state = Some(RenderState {
@@ -118,7 +117,6 @@ impl ApplicationHandler for App {
             dtime,
 
             move_keys,
-            sensitivity,
         })
     }
 
@@ -395,8 +393,8 @@ impl ApplicationHandler for App {
         match event{
             DeviceEvent::MouseMotion { delta: (dx, dy)} => {
                 
-                state.camera.yaw += dx as f32 * state.sensitivity;
-                state.camera.pitch += -dy as f32 * state.sensitivity;
+                state.camera.yaw += dx as f32 * PLAYER_SENSITIVITY;
+                state.camera.pitch += -dy as f32 * PLAYER_SENSITIVITY;
 
                 state.camera.pitch = state.camera.pitch.clamp(-1.5, 1.5);
             }
