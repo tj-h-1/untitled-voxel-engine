@@ -21,6 +21,7 @@ pub struct Chunk {
     // chunk coordinates in world space
     pub coords: IVec3,
     pub voxels: [Voxel; CHUNK_SIZE],
+    pub has_solid: bool,
 }
 
 impl Chunk {
@@ -29,6 +30,7 @@ impl Chunk {
         Self {
             coords,
             voxels: [BLOCK_AIR; CHUNK_SIZE],
+            has_solid: false,
         }
     }
 
@@ -67,7 +69,8 @@ impl Chunk {
     }
 
     // terrain generation function that fills the chunk with voxels based on a perlin noise function
-    pub fn generate_terrain(&mut self, seed: u32) {
+    pub fn generate_terrain(&mut self, seed: u32) -> bool {
+        let mut has_solid: bool = false;
         // randomly generate terrain using perlin noise and seed
         let perlin: Perlin = Perlin::new(seed);
         for x in 0..CHUNK_LEN {
@@ -82,6 +85,7 @@ impl Chunk {
                     }
                     else if world_y > height {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_AIR);
+                        self.has_solid = true;
                     } else if  world_y >= height - 6 {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_DIRT);
                     } else {
@@ -90,6 +94,7 @@ impl Chunk {
                 }
             }
         }
+        self.has_solid
     }
 }
     
@@ -103,8 +108,8 @@ impl ChunkMesh {
 
     pub fn new() -> Self {
         Self {
-            vertices: Vec::new(),
-            indices: Vec::new(),
+            vertices: Vec::with_capacity(8192),
+            indices: Vec::with_capacity(12288),
         }
     }
 

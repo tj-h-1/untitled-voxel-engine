@@ -353,7 +353,6 @@ impl ApplicationHandler for App {
                     });
                 
                     // all operations borrowing render_pass happen here
-                    chunk_pass::chunk_buffer_upload(state, player_chunk);
                     render_pass.set_pipeline(&state.render_pipeline);
                     render_pass.set_bind_group(0, &state.bind_group, &[]);
                     chunk_pass::frustum_cull(state, &mut render_pass);

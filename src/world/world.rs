@@ -31,17 +31,18 @@ impl World {
         println!("Generated seed: {}", self.seed);
     }
 
-    pub fn generate_chunk(&mut self, chunk_pos: IVec3) {
+    pub fn generate_chunk(&mut self, chunk_pos: IVec3) -> bool {
         // generate a chunk at the given position
         let mut chunk: Chunk = Chunk::new(chunk_pos);
-        chunk.generate_terrain(self.seed);
+        let has_solid: bool = chunk.generate_terrain(self.seed);
         self.chunks.insert(chunk_pos, chunk);
+        has_solid
     }
 
     pub fn update(&mut self, player_chunk: IVec3) -> Vec<IVec3> {
 
         // update the loaded chunks based on the player's current chunk position, unload chunks that are too far and load new chunks that are now in range
-        let remeshed: Vec<IVec3> = Vec::new();
+        let mut remeshed: Vec<IVec3> = Vec::new();
         let mut chunks_to_load: Vec<IVec3> = Vec::new();
         let mut chunks_to_unload: Vec<IVec3> = Vec::new();
 
@@ -72,7 +73,6 @@ impl World {
         }
 
         for pos in chunks_to_load {
-            self.generate_chunk(pos);
             let neighbours: [IVec3; 6] = [
                 IVec3::new(1,0,0), IVec3::new(-1,0,0),
                 IVec3::new(0,1,0), IVec3::new(0,-1,0),
@@ -88,19 +88,26 @@ impl World {
                     }
                 }
                 // mesh the new chunk and add it to the meshes
-                let mut mesh = ChunkMesh::new();
-                mesh.build_mesh(&self.chunks[&pos], &self.chunks);
-                self.meshes.insert(pos, mesh);
+                let has_solid: bool = self.generate_chunk(pos);
+                if has_solid {
+                    let mut mesh = ChunkMesh::new();
+                    mesh.build_mesh(&self.chunks[&pos], &self.chunks);
+                    self.meshes.insert(pos, mesh);
+                }
+                remeshed.push(pos);
 
                 // remesh the chunk and its neighbours
                 for neighbour_pos in to_remesh {
-                    let mut mesh = ChunkMesh::new();
-                    mesh.build_mesh(&self.chunks[&neighbour_pos], &self.chunks);
-                    self.meshes.insert(neighbour_pos, mesh);
+                    if self.chunks[&neighbour_pos].has_solid {
+                        let mut mesh = ChunkMesh::new();
+                        mesh.build_mesh(&self.chunks[&neighbour_pos], &self.chunks);
+                        self.meshes.insert(neighbour_pos, mesh);
+                    }
+                    remeshed.push(neighbour_pos);
                 }
-            }
-            remeshed
         }
+        remeshed
+    }
     
     
     pub fn get_chunk_data(&self, chunk_pos: IVec3) -> &ChunkMesh {
