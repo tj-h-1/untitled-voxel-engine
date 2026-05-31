@@ -70,13 +70,14 @@ use glam::Mat4;
 use crate::camera::Camera;
 use crate::camera::CameraUniform;
 
-use crate::frustum;
 use crate::pipeline;
 use crate::world::World;
 
 use crate::input::MoveKeys;
 
 use crate::frustum::Frustum;
+
+use crate::chunk::CHUNK_LEN;
 
 #[derive(Default)]
 
@@ -177,8 +178,6 @@ impl ApplicationHandler for App {
         // world initialisation and chunk generation
         let mut world: crate::world::World = crate::world::World::new();
         world.generate_seed();
-        world.build_chunks();
-        world.build_meshes();
 
         // --- Rendering Pipeline initialisation ---
 
@@ -275,7 +274,7 @@ impl ApplicationHandler for App {
         let fps_count: i32 = 0;
         let dtime: f32 = Duration::ZERO.as_secs_f32();
         let move_keys: MoveKeys = MoveKeys::new();
-        let speed: f32 = 1000.0;
+        let speed: f32 = 100.0;
         let sensitivity: f32 = 0.003;
 
         // store stuff for later use
@@ -515,9 +514,33 @@ impl ApplicationHandler for App {
                     .camera_uniform
                     .update_view_proj(&state.camera, &state.surface_config);
 
+                let player_chunk = (state.camera.pos / CHUNK_LEN as f32).floor().as_ivec3();
+                state.world.update(player_chunk);
+
+                let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));
+                
+                state.chunk_buffers = state.world.meshes.iter()
+                    .filter(|(_, mesh)| !mesh.indices.is_empty())
+                    .map(|(pos, mesh)| { 
+                        let vertex_buffer: Buffer = state.device.create_buffer_init(&BufferInitDescriptor {
+
+                            label: Some(&format!("Vertex Buffer for chunk at position {pos}")),
+                            contents: cast_slice(&mesh.vertices), 
+                            usage: BufferUsages::VERTEX,
+                        });
+                        let index_buffer: Buffer = state.device.create_buffer_init(&BufferInitDescriptor {
+
+                            label: Some(&format!("Index Buffer for chunk at position {pos}")),
+                            contents: cast_slice(&mesh.indices), 
+                            usage: BufferUsages::INDEX,
+                        });
+
+                        (*pos, vertex_buffer, index_buffer, mesh.indices.len() as u32)
+                }).collect();
+
                 render_pass.set_pipeline(&state.render_pipeline);
                 render_pass.set_bind_group(0, &state.bind_group, &[]);
-                let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));
+
                 for (chunk_pos, vb, ib, index_count) in &state.chunk_buffers {
                     if frustum.is_chunk_visible(*chunk_pos) {
                         render_pass.set_vertex_buffer(0, vb.slice(..));

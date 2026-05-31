@@ -5,7 +5,7 @@ use crate::chunk::Chunk;
 use crate::chunk::ChunkMesh;
 
 
-const WORLD_SIZE: i32 = 16; // number of chunks in each dimension (total chunks = WORLD_SIZE^3)
+const RENDER_DISTANCE: i32 = 1; // how many chunks away from the player to load
 
 pub struct World {
 
@@ -37,24 +37,40 @@ impl World {
         self.chunks.insert(chunk_pos, chunk);
     }
 
-    pub fn build_meshes(&mut self) {
-        // build meshes for all chunks in the world
-        for (pos, chunk) in &self.chunks {
-            let mut mesh = ChunkMesh::new();
-            mesh.build_mesh(&chunk, &self.chunks);
-            self.meshes.insert(*pos, mesh);
-        }
-    }
-
-    pub fn build_chunks(&mut self) {
-        // build all chunks in the world
-        for x in 0..WORLD_SIZE {
-            for y in 0..WORLD_SIZE {
-                for z in 0..16 {
+    pub fn update(&mut self, player_chunk: IVec3) {
+        // update the loaded chunks based on the player's current chunk position, unload chunks that are too far and load new chunks that are now in range
+        let mut chunks_to_load: Vec<IVec3> = Vec::new();
+        let mut chunks_to_unload: Vec<IVec3> = Vec::new();
+        // load chunks that are in render distance but not currently loaded
+        for x in player_chunk.x - RENDER_DISTANCE..=player_chunk.x + RENDER_DISTANCE {
+            for y in player_chunk.y - RENDER_DISTANCE..=player_chunk.y + RENDER_DISTANCE {
+                for z in player_chunk.z - RENDER_DISTANCE..=player_chunk.z + RENDER_DISTANCE {
                     let chunk_pos: IVec3 = IVec3::new(x, y, z);
-                    self.generate_chunk(chunk_pos);
+                    if !self.chunks.contains_key(&chunk_pos) {
+                        chunks_to_load.push(chunk_pos);
+                    }
                 }
             }
+        }
+        // unload chunks that are outside the render distance and currently loaded
+        for chunk_pos in self.chunks.keys() {
+            if (chunk_pos.x - player_chunk.x).abs() > RENDER_DISTANCE
+                || (chunk_pos.y - player_chunk.y).abs() > RENDER_DISTANCE
+                || (chunk_pos.z - player_chunk.z).abs() > RENDER_DISTANCE
+            {
+                chunks_to_unload.push(*chunk_pos);
+            }
+        }
+        // unload and load chunks
+        for pos in chunks_to_unload {
+            self.chunks.remove(&pos);
+            self.meshes.remove(&pos);
+        }
+        for pos in chunks_to_load {
+            self.generate_chunk(pos);
+            let mut mesh = ChunkMesh::new();
+            mesh.build_mesh(&self.chunks[&pos], &self.chunks);
+            self.meshes.insert(pos, mesh);
         }
     }
 }
