@@ -38,10 +38,13 @@ impl World {
         self.chunks.insert(chunk_pos, chunk);
     }
 
-    pub fn update(&mut self, player_chunk: IVec3) {
+    pub fn update(&mut self, player_chunk: IVec3) -> Vec<IVec3> {
+
         // update the loaded chunks based on the player's current chunk position, unload chunks that are too far and load new chunks that are now in range
+        let remeshed: Vec<IVec3> = Vec::new();
         let mut chunks_to_load: Vec<IVec3> = Vec::new();
         let mut chunks_to_unload: Vec<IVec3> = Vec::new();
+
         // load chunks that are in render distance but not currently loaded
         for x in player_chunk.x - PLAYER_RENDER_DISTANCE..=player_chunk.x + PLAYER_RENDER_DISTANCE {
             for y in player_chunk.y - PLAYER_RENDER_DISTANCE..=player_chunk.y + PLAYER_RENDER_DISTANCE {
@@ -67,14 +70,39 @@ impl World {
             self.chunks.remove(&pos);
             self.meshes.remove(&pos);
         }
+
         for pos in chunks_to_load {
             self.generate_chunk(pos);
-            let mut mesh = ChunkMesh::new();
-            mesh.build_mesh(&self.chunks[&pos], &self.chunks);
-            self.meshes.insert(pos, mesh);
-        }
-    }
+            let neighbours: [IVec3; 6] = [
+                IVec3::new(1,0,0), IVec3::new(-1,0,0),
+                IVec3::new(0,1,0), IVec3::new(0,-1,0),
+                IVec3::new(0,0,1), IVec3::new(0,0,-1),
+            ];
 
+                // collect the neighbours that need remeshing
+                let mut to_remesh: Vec<IVec3> = Vec::new();
+                for offset in neighbours {
+                    let neighbour_pos = pos + offset;
+                    if self.chunks.contains_key(&neighbour_pos) {
+                        to_remesh.push(neighbour_pos);
+                    }
+                }
+                // mesh the new chunk and add it to the meshes
+                let mut mesh = ChunkMesh::new();
+                mesh.build_mesh(&self.chunks[&pos], &self.chunks);
+                self.meshes.insert(pos, mesh);
+
+                // remesh the chunk and its neighbours
+                for neighbour_pos in to_remesh {
+                    let mut mesh = ChunkMesh::new();
+                    mesh.build_mesh(&self.chunks[&neighbour_pos], &self.chunks);
+                    self.meshes.insert(neighbour_pos, mesh);
+                }
+            }
+            remeshed
+        }
+    
+    
     pub fn get_chunk_data(&self, chunk_pos: IVec3) -> &ChunkMesh {
         // get the mesh data for a chunk at the given position
         &self.meshes[&chunk_pos]

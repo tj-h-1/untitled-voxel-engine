@@ -1,5 +1,4 @@
 use std::time::{Duration, Instant};
-use std::collections::HashSet;
 
 use bytemuck::cast_slice;
 
@@ -285,37 +284,33 @@ impl ApplicationHandler for App {
                     state.last_player_chunk = player_chunk;
 
                     // figure out which chunks were added or removed
-                    let before: HashSet<IVec3> = state.world.meshes.keys().copied().collect();
-                    state.world.update(player_chunk);
-                    let after: HashSet<IVec3> = state.world.meshes.keys().copied().collect();
+                    let remeshed: Vec<IVec3> = state.world.update(player_chunk);
 
-                    // remove buffers for unloaded chunks
+                    // remove stale buffers for unloaded chunks and remeshed chunks
                     state.chunk_buffers.retain(|(pos, _, _, _)| {
+                        !remeshed.contains(pos) &&
                         state.world.meshes.get(pos)
                             .map(|m| !m.indices.is_empty())
                             .unwrap_or(false)
                     });
 
                     // add buffers for newly loaded chunks
-                    for pos in after.difference(&before) {
-                        // create buffers for just this chunk and push to chunk_buffers
-                        let mesh = state.world.meshes.get(pos).unwrap();
-                        if mesh.indices.is_empty() {
-                            continue; // skip empty meshes
+                    for pos in &remeshed {
+                        if let Some(mesh) = state.world.meshes.get(pos) {
+                            if !mesh.indices.is_empty() {
+                                let vb = state.device.create_buffer_init(&BufferInitDescriptor {
+                                    label: None,
+                                    contents: cast_slice(&mesh.vertices),
+                                    usage: BufferUsages::VERTEX,
+                                });
+                                let ib = state.device.create_buffer_init(&BufferInitDescriptor {
+                                    label: None,
+                                    contents: cast_slice(&mesh.indices),
+                                    usage: BufferUsages::INDEX,
+                                });
+                                state.chunk_buffers.push((*pos, vb, ib, mesh.indices.len() as u32));
+                            }
                         }
-                        let vertex_buffer: Buffer = state.device.create_buffer_init(&BufferInitDescriptor {
-
-                            label: Some(&format!("Vertex Buffer for chunk at position {pos}")),
-                            contents: cast_slice(&mesh.vertices), 
-                            usage: BufferUsages::VERTEX,
-                        });
-                        let index_buffer: Buffer = state.device.create_buffer_init(&BufferInitDescriptor {
-
-                            label: Some(&format!("Index Buffer for chunk at position {pos}")),
-                            contents: cast_slice(&mesh.indices), 
-                            usage: BufferUsages::INDEX,
-                        });
-                        state.chunk_buffers.push((*pos, vertex_buffer, index_buffer, mesh.indices.len() as u32));
                     }
                 }
 
