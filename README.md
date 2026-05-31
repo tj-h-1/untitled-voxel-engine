@@ -30,7 +30,7 @@ This project focuses on developing an understanding of:
 - Chunk meshing ✓
 - Face culling ✓
 - Greedy meshing
-- Frustum culling
+- Frustum culling ✓
 - Instanced rendering
 - Ambient Occlusion
 
