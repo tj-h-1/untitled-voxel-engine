@@ -270,9 +270,7 @@ impl ApplicationHandler for App {
                     0,
                     cast_slice(&[state.camera_uniform]),
                 );
-
                 
-
                 // update the view projection matrix
                 state
                     .camera_uniform

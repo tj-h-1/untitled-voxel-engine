@@ -3,6 +3,7 @@ use wgpu::VertexBufferLayout;
 use wgpu::VertexFormat;
 use wgpu::VertexStepMode;
 use wgpu::BufferAddress;
+use wgpu::VertexStepMode::Vertex as OtherVertex;
 
 
 #[repr(C)]
@@ -10,6 +11,7 @@ use wgpu::BufferAddress;
 pub struct Vertex {
     pub pos: [f32; 3],
     pub color: [f32; 3],
+    pub normal: [f32; 3],
 }
 
 pub fn vertex_buffer_layout() -> VertexBufferLayout<'static> {
@@ -27,6 +29,11 @@ pub fn vertex_buffer_layout() -> VertexBufferLayout<'static> {
                 format: VertexFormat::Float32x3,
                 offset: size_of::<[f32; 3]>() as BufferAddress,
                 shader_location: 1,
+            },
+            VertexAttribute {
+                format: VertexFormat::Float32x3,
+                offset: size_of::<[f32; 6]>() as BufferAddress,
+                shader_location: 2,
             },
         ],
     };

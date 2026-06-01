@@ -137,40 +137,40 @@ impl ChunkMesh {
                             let color: [f32; 3] = block_color(voxel);
                             if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 0, 1)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                             
                             // face 2
                             if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 0, -1)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                             
                             // face 3
                             if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(-1, 0, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [-1.0, 0.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [-1.0, 0.0, 0.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [-1.0, 0.0, 0.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [-1.0, 0.0, 0.0] });
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
 
                             // face 4
                             if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(1, 0, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [1.0, 0.0, 0.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [1.0, 0.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [1.0, 0.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [1.0, 0.0, 0.0] });
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                             
@@ -178,20 +178,20 @@ impl ChunkMesh {
                             // face 5
                             if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 1, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color,});
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 1.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 1.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 1.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 1.0, 0.0] });
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
 
                             // face 6
                             if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, -1, 0)) == 0 {
                                 let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color,});
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color,}); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color,}); 
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, -1.0, 0.0] });
+                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, -1.0, 0.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, -1.0, 0.0] }); 
+                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, -1.0, 0.0] }); 
                                 self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
                             }
                     }

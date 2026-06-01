@@ -13,6 +13,8 @@ pub struct Camera {
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct CameraUniform {
     pub view_proj: [[f32; 4]; 4],
+    pub light_dir: [f32; 3],
+    pub _padding: f32,
 }
 
 impl Camera {
@@ -62,6 +64,8 @@ impl CameraUniform {
         Self {
 
             view_proj: Mat4::IDENTITY.to_cols_array_2d(),
+            light_dir: Vec3::new(-0.4, -1.0, -0.3).normalize().to_array(), //no method named `normalize` found for array `[{float}; 3]` in the current scope method not found in `[{float}; 3]`
+            _padding: 0.0,
         }
     }
 

@@ -112,7 +112,7 @@ pub fn render_pipeline_init(device: &Device, window_size: &winit::dpi::PhysicalS
                     has_dynamic_offset: false,
                     min_binding_size: None,
                 },
-                visibility: ShaderStages::VERTEX,
+                visibility: ShaderStages::VERTEX | ShaderStages::FRAGMENT,
             }],
         });
 
