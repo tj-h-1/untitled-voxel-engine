@@ -21,7 +21,7 @@ use winit::{
 
 use glam::{IVec3, Vec3};
 
-use crate::input::input::MoveKeys;
+use crate::{input::input::MoveKeys, renderer::crosshair_pass};
 use crate::player::{PLAYER_SENSITIVITY, apply_movement};
 use crate::renderer::chunk_pass;
 use crate::renderer::context::{gpu_init, render_pipeline_init, window_init};
@@ -47,6 +47,7 @@ impl ApplicationHandler for App {
 
         let (depth_texture, depth_view, bind_group, uniform_buffer, camera_uniform, bind_group_layout) = render_pipeline_init(&device, &window_size);
         let render_pipeline = create_pipeline(&device, &surface_config, &bind_group_layout);
+        let (crosshair_pipeline, crosshair_bind_group, crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&device, &surface_config);
 
         let chunk_buffers: Vec<(glam::IVec3, Buffer, Buffer, u32)> = 
             world.meshes.iter()
@@ -99,6 +100,9 @@ impl ApplicationHandler for App {
             queue,
             surface_config,
             render_pipeline,
+            crosshair_pipeline,
+            crosshair_bind_group,
+            crosshair_vertex_buffer,
             chunk_buffers,
             camera,
             camera_uniform,
@@ -270,7 +274,7 @@ impl ApplicationHandler for App {
                     0,
                     cast_slice(&[state.camera_uniform]),
                 );
-                
+
                 // update the view projection matrix
                 state
                     .camera_uniform
@@ -354,6 +358,7 @@ impl ApplicationHandler for App {
                     render_pass.set_pipeline(&state.render_pipeline);
                     render_pass.set_bind_group(0, &state.bind_group, &[]);
                     chunk_pass::frustum_cull(state, &mut render_pass);
+                    crosshair_pass::render_crosshair(state, &mut render_pass);
                 }
 
                 let command_buffer: CommandBuffer = encoder.finish();

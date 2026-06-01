@@ -3,7 +3,6 @@ use wgpu::VertexBufferLayout;
 use wgpu::VertexFormat;
 use wgpu::VertexStepMode;
 use wgpu::BufferAddress;
-use wgpu::VertexStepMode::Vertex as OtherVertex;
 
 
 #[repr(C)]

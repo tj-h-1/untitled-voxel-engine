@@ -29,6 +29,7 @@ pub struct App {
     pub state: Option<RenderState>,
 }
 
+
 pub struct RenderState {
 
     pub move_keys: MoveKeys,
@@ -47,6 +48,9 @@ pub struct RenderState {
     pub uniform_buffer: Buffer,
     pub camera_uniform: CameraUniform,
     pub camera: Camera,
+    pub crosshair_vertex_buffer: Buffer,
+    pub crosshair_bind_group: BindGroup,
+    pub crosshair_pipeline: RenderPipeline,
     pub render_pipeline: RenderPipeline,
     pub chunk_buffers: Vec<(IVec3, Buffer, Buffer, u32)>,
     pub surface_config: SurfaceConfiguration,

@@ -70,7 +70,7 @@ impl Chunk {
 
     // terrain generation function that fills the chunk with voxels based on a perlin noise function
     pub fn generate_terrain(&mut self, seed: u32) -> bool {
-        let mut has_solid: bool = false;
+        //let has_solid: bool = false;
         // randomly generate terrain using perlin noise and seed
         let perlin: Perlin = Perlin::new(seed);
         for x in 0..CHUNK_LEN {
