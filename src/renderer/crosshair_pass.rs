@@ -99,7 +99,7 @@ pub fn crosshair_pipeline_init(
     });
 
     let t = 0.002; // thickness
-    let l = 0.02; // length
+    let l = 0.017; // length
 
     let aspect = config.height as f32 / config.width as f32; 
     let lx = l * aspect; 

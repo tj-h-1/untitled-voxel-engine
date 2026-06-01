@@ -37,7 +37,7 @@ pub fn window_init(state: &mut Option<RenderState>, event_loop: &ActiveEventLoop
 
         // set default window attributes
         let window_attributes: WindowAttributes =
-            WindowAttributes::default().with_title("Untitled Voxel Engine - FPS: ---");
+            WindowAttributes::default().with_title("Untitled Voxel Engine - FPS: ---").with_maximized(true);
 
         // actually make the window using the set attributes
         // and wrap it in an Arc to allow shared ownership
