@@ -31,7 +31,7 @@ This project focuses on developing an understanding of:
 - Face culling ✓
 - Greedy meshing
 - Frustum culling ✓
-- Basic Directional Lighting
+- Basic Directional Lighting ✓
 - Instanced rendering
 - Ambient Occlusion
 
