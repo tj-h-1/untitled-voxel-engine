@@ -13,7 +13,7 @@ use crate::world::block::BLOCK_DIRT;
 use crate::world::block::BLOCK_STONE;
 use crate::world::block::block_color;
 
-pub const CHUNK_LEN: usize = 32;
+pub const CHUNK_LEN: usize = 16;
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
 
 pub struct Chunk {
@@ -82,14 +82,16 @@ impl Chunk {
                     let world_y: i32 = (self.coords.y * CHUNK_LEN as i32) + y as i32;
                     if world_y == height {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_GRASS);
+                        self.has_solid = true;
                     }
                     else if world_y > height {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_AIR);
-                        self.has_solid = true;
                     } else if  world_y >= height - 6 {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_DIRT);
+                        self.has_solid = true;
                     } else {
                         self.set_voxel(IVec3::new(x as i32, y as i32, z as i32), BLOCK_STONE);
+                        self.has_solid = true;
                     }
                 }
             }
