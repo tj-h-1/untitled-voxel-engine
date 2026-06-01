@@ -47,7 +47,7 @@ impl ApplicationHandler for App {
 
         let (depth_texture, depth_view, bind_group, uniform_buffer, camera_uniform, bind_group_layout) = render_pipeline_init(&device, &window_size);
         let render_pipeline = create_pipeline(&device, &surface_config, &bind_group_layout);
-        let (crosshair_pipeline, crosshair_bind_group, crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&device, &surface_config);
+        let (crosshair_pipeline, crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&device, &surface_config);
 
         let chunk_buffers: Vec<(glam::IVec3, Buffer, Buffer, u32)> = 
             world.meshes.iter()
@@ -101,7 +101,6 @@ impl ApplicationHandler for App {
             surface_config,
             render_pipeline,
             crosshair_pipeline,
-            crosshair_bind_group,
             crosshair_vertex_buffer,
             chunk_buffers,
             camera,
@@ -167,6 +166,8 @@ impl ApplicationHandler for App {
                         depth_texture = depth_texture;
                     state.
                         depth_view = depth_view;
+                    // re-initialise the crosshair pipeline to update the aspect ratio correction
+                    (state.crosshair_pipeline, state.crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&state.device, &state.surface_config);
                 }
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed: bool = match event.state {
@@ -333,9 +334,9 @@ impl ApplicationHandler for App {
                                     load: wgpu::LoadOp::Clear(wgpu::Color {
 
                                         // background color
-                                        r: 0.1,
-                                        g: 0.2,
-                                        b: 0.3,
+                                        r: 0.25,
+                                        g: 0.5,
+                                        b: 1.0,
                                         a: 1.0,
                                     }),
                                     store: StoreOp::Store,

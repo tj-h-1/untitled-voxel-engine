@@ -13,27 +13,12 @@ pub struct CrosshairVertex {
 pub fn crosshair_pipeline_init(
     device: &wgpu::Device,
     config: &wgpu::SurfaceConfiguration,
-) -> (wgpu::RenderPipeline, wgpu::BindGroup, wgpu::Buffer) {
-    
-    // initialise bind group layout
-    let crosshair_bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("Crosshair bind group layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-            count: None,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-        }],
-    });
+) -> (wgpu::RenderPipeline, wgpu::Buffer) {
 
     // initialise pipeline Layout
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Crosshair Pipeline Layout"),
-        bind_group_layouts: &[&crosshair_bind_group_layout],
+        bind_group_layouts: &[],  // nothing needed
         immediate_size: 0,
     });
 
@@ -76,8 +61,14 @@ pub fn crosshair_pipeline_init(
             entry_point: Some("fs_main"),
             targets: &[Some(wgpu::ColorTargetState {
                 format: config.format,
-                // Enable Alpha Blending so transparency works beautifully
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                blend: Some(wgpu::BlendState {
+                    color: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::OneMinusDst,
+                        dst_factor: wgpu::BlendFactor::OneMinusSrc,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                    alpha: wgpu::BlendComponent::OVER,
+                }),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
             compilation_options: Default::default(),
@@ -107,31 +98,28 @@ pub fn crosshair_pipeline_init(
         cache: None,
     });
 
-    // initialise buffers & bind group
-    let crosshair_uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("Crosshair uniform buffer"),
-        contents: &[0u8; 16], 
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-    });
+    let t = 0.002; // thickness
+    let l = 0.02; // length
 
-    let crosshair_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("Crosshair bind group"),
-        layout: &crosshair_bind_group_layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: crosshair_uniform_buffer.as_entire_binding(),
-        }],
-    });
+    let aspect = config.height as f32 / config.width as f32; 
+    let lx = l * aspect; 
+    let tx = t * aspect; 
 
-    // update vertex data using our safe struct type
     let crosshair_vertices: &[CrosshairVertex] = &[
-        CrosshairVertex { position: [-0.02,  0.02, 0.0], color: [1.0, 1.0, 1.0] }, // top left
-        CrosshairVertex { position: [-0.02, -0.02, 0.0], color: [1.0, 1.0, 1.0] }, // bottom left
-        CrosshairVertex { position: [ 0.02, -0.02, 0.0], color: [1.0, 1.0, 1.0] }, // bottom right
-        
-        CrosshairVertex { position: [ 0.02, -0.02, 0.0], color: [1.0, 1.0, 1.0] }, // bottom right
-        CrosshairVertex { position: [ 0.02,  0.02, 0.0], color: [1.0, 1.0, 1.0] }, // top right
-        CrosshairVertex { position: [-0.02,  0.02, 0.0], color: [1.0, 1.0, 1.0] }, // top left
+        // vertical bar - thin on x, full length on y
+        CrosshairVertex { position: [-tx,  l, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [-tx, -l, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [ tx, -l, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [ tx, -l, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [ tx,  l, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [-tx,  l, 0.0], color: [1.0, 1.0, 1.0] },
+        // horizontal bar - full length on x, thin on y
+        CrosshairVertex { position: [-lx,  t, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [-lx, -t, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [ lx, -t, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [ lx, -t, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [ lx,  t, 0.0], color: [1.0, 1.0, 1.0] },
+        CrosshairVertex { position: [-lx,  t, 0.0], color: [1.0, 1.0, 1.0] },
     ];
 
     let crosshair_vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -140,7 +128,7 @@ pub fn crosshair_pipeline_init(
         usage: wgpu::BufferUsages::VERTEX,
     });
 
-    (crosshair_pipeline, crosshair_bind_group, crosshair_vertex_buffer)
+    (crosshair_pipeline, crosshair_vertex_buffer)
 }
 
 
@@ -151,7 +139,6 @@ pub fn render_crosshair(state: &RenderState, render_pass: &mut wgpu::RenderPass<
     render_pass.set_scissor_rect(0, 0, state.surface_config.width, state.surface_config.height);
 
     render_pass.set_pipeline(&state.crosshair_pipeline);
-    render_pass.set_bind_group(0, &state.crosshair_bind_group, &[]);
     render_pass.set_vertex_buffer(0, state.crosshair_vertex_buffer.slice(..));
-    render_pass.draw(0..6, 0..1);
+    render_pass.draw(0..12, 0..1);
 }
