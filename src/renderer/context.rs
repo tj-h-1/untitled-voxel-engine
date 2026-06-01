@@ -28,7 +28,7 @@ use crate::renderer::renderer::RenderState;
 
 pub fn window_init(state: &mut Option<RenderState>, event_loop: &ActiveEventLoop) -> (Arc<Window>, winit::dpi::PhysicalSize<u32>) {
 
-            // --- Window initialisation ---
+        // --- Window initialisation ---
 
         // check if state is initialised, return early if its not
         if state.is_some() {

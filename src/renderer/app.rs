@@ -265,10 +265,6 @@ impl ApplicationHandler for App {
                 // initialise the view to the frame
                 let view: TextureView =
                     frame.texture.create_view(&TextureViewDescriptor::default());
-                // initialise a command encoder to encode gpu commands
-                //let mut encoder: CommandEncoder = state
-                //    .device
-                //    .create_command_encoder(&CommandEncoderDescriptor::default());
 
                 state.queue.write_buffer(
                     &state.uniform_buffer,

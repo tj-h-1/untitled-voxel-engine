@@ -70,7 +70,6 @@ impl Chunk {
 
     // terrain generation function that fills the chunk with voxels based on a perlin noise function
     pub fn generate_terrain(&mut self, seed: u32) -> bool {
-        //let has_solid: bool = false;
         // randomly generate terrain using perlin noise and seed
         let perlin: Perlin = Perlin::new(seed);
         for x in 0..CHUNK_LEN {
@@ -202,7 +201,7 @@ impl ChunkMesh {
 }
 
 
-// check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
+    // check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
     pub fn get_voxel_global(chunks: &HashMap<IVec3, Chunk>, chunk_coords: IVec3, local_coords: IVec3) -> Voxel {
         let mut target_chunk_coords: IVec3 = chunk_coords;
         let mut target_local_coords: IVec3 = local_coords;

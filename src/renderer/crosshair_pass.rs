@@ -134,7 +134,7 @@ pub fn crosshair_pipeline_init(
 
 
 pub fn render_crosshair(state: &RenderState, render_pass: &mut wgpu::RenderPass<'_>) {
-    // temporarily force the viewport to full screen space for absolute clip positioning
+    // set viewport and scissor to cover the entire surface for correct aspect ratio
     render_pass.set_viewport(0.0, 0.0, state.surface_config.width as f32, state.surface_config.height as f32, 0.0, 1.0);
     render_pass.set_scissor_rect(0, 0, state.surface_config.width, state.surface_config.height);
 

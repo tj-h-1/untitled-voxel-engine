@@ -33,7 +33,7 @@ impl Frustum {
                 if plane.z >= 0.0 { max.z } else { min.z },
             );
             // if even the positive vertex is outside this plane, chunk is invisible
-            if plane.dot(positive.extend(1.0)) < 0.0 {
+            if plane.dot(positive.extend(1.0)) < -7.5 { // add a small epsilon to avoid culling chunks that are just barely outside the frustum
                 return false;
             }
         }
