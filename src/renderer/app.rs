@@ -225,9 +225,9 @@ impl ApplicationHandler for App {
                     state.fps_count = 0;
                 }
 
-                let right: Vec3 = state.camera.forward().cross(Vec3::Y).normalize();
+                let right: Vec3 = state.camera.movement_forward().cross(Vec3::Y).normalize();
                 let up: Vec3 = Vec3::Y;
-                let forward: Vec3 = state.camera.forward();
+                let forward: Vec3 = state.camera.movement_forward();
 
                 // apply movement to camera
                 if state.move_keys.w_press {

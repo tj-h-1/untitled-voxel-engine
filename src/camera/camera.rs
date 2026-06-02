@@ -27,6 +27,14 @@ impl Camera {
         ).normalize()
     }
 
+    pub fn movement_forward(&self) -> Vec3 {
+        Vec3::new(
+            self.yaw.sin(),
+            0.0,
+            -self.yaw.cos(),
+        ).normalize()
+    }
+
     pub fn build_view_mat(&self) -> Mat4 {
 
         let view_mat: Mat4 = Mat4::look_to_rh(

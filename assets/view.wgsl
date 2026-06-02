@@ -35,7 +35,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let ambient: f32 = 0.15;
     let diff: f32 = max(dot(uniforms.light_dir, in.normal), 0.0);
-    let brightness: f32 = diff + ambient;
+    let brightness: f32 = diff + ambient * 1.75;
 
     return vec4<f32>(in.color * brightness, 1.0);
 }
