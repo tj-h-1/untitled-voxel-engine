@@ -1,6 +1,7 @@
 use glam::IVec3;
 
 use noise::Perlin;
+use noise::Simplex;
 use noise::NoiseFn;
 
 use std::collections::HashMap;
@@ -76,7 +77,14 @@ impl Chunk {
             for z in 0..CHUNK_LEN {
                 let world_x: f64 = (self.coords.x as f64 * CHUNK_LEN as f64) + x as f64;
                 let world_z: f64 = (self.coords.z as f64 * CHUNK_LEN as f64) + z as f64;
-                let height: i32 = (perlin.get([world_x / 50.0, world_z / 50.0]) * 10.0).floor() as i32 + 10; // scale and shift noise to get height
+
+                let noise_val = 
+                    perlin.get([world_x * 0.003, world_z * 0.003]) * 48.0   // large rolling hills
+                  + perlin.get([world_x * 0.015, world_z * 0.015]) * 16.0   // medium hills
+                  + perlin.get([world_x * 0.06,  world_z * 0.06])  * 4.0;   // small surface detail
+                            
+                let height: i32 = 64 + noise_val as i32;
+
                 for y in 0..CHUNK_LEN {
                     let world_y: i32 = (self.coords.y * CHUNK_LEN as i32) + y as i32;
                     if world_y == height {

@@ -9,19 +9,19 @@ pub fn depth_view(state: &mut RenderState, new_size: &winit::dpi::PhysicalSize<u
 
     let depth_texture: Texture = state.device.create_texture(&TextureDescriptor {
 
-                            label: Some("Depth Texture"),
-                            size: Extent3d {width: new_size.width, height: new_size.height, depth_or_array_layers: 1},
-                            dimension: wgpu::TextureDimension::D2,
-                            format: TextureFormat::Depth32Float,
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            usage: TextureUsages::RENDER_ATTACHMENT,
-                            view_formats: &[],
-                        });
-                        let depth_view = depth_texture.create_view(&TextureViewDescriptor::default());
-                        state.depth_texture = depth_texture.clone();
-                        state.depth_view = depth_view.clone();
-                        (depth_view, depth_texture)
+            label: Some("Depth Texture"),
+            size: Extent3d {width: new_size.width, height: new_size.height, depth_or_array_layers: 1},
+            dimension: wgpu::TextureDimension::D2,
+            format: TextureFormat::Depth32Float,
+            mip_level_count: 1,
+            sample_count: 1,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let depth_view = depth_texture.create_view(&TextureViewDescriptor::default());
+        state.depth_texture = depth_texture.clone();
+        state.depth_view = depth_view.clone();
+        (depth_view, depth_texture)
 }
 
 pub fn resize(state: &mut RenderState, new_size: &winit::dpi::PhysicalSize<u32>) {

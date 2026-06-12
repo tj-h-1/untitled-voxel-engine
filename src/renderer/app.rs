@@ -75,7 +75,7 @@ impl ApplicationHandler for App {
         let camera: Camera = Camera {
             pos: Vec3 {
                 x: 0.0,
-                y: 25.0,
+                y: 75.0,
                 z: 3.0,
             },
             pitch: 0.0,
