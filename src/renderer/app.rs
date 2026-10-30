@@ -4,7 +4,7 @@ use bytemuck::cast_slice;
 
 use wgpu::{
     
-    Buffer,BufferUsages, CommandBuffer, CommandEncoder, 
+    BufferUsages, CommandBuffer, CommandEncoder,
     Operations, RenderPass, RenderPassColorAttachment,
     RenderPassDepthStencilAttachment, RenderPassDescriptor, 
     StoreOp,SurfaceTexture, TextureView, TextureViewDescriptor,
@@ -19,7 +19,7 @@ use winit::{
     window::{CursorGrabMode, WindowId},
 };
 
-use glam::{IVec3, Vec3};
+use glam::Vec3;
 
 use crate::{input::input::MoveKeys, renderer::crosshair_pass};
 use crate::player::{PLAYER_SENSITIVITY, apply_movement};
@@ -27,6 +27,7 @@ use crate::renderer::chunk_pass;
 use crate::renderer::context::{gpu_init, render_pipeline_init, window_init};
 use crate::renderer::pipeline::create_pipeline;
 use crate::world::chunk::{CHUNK_LEN};
+use crate::world::chunk_streamer::ChunkStreamer;
 use crate::world::world::World;
 use crate::renderer::renderer::App;
 use crate::renderer::renderer::RenderState;
@@ -48,28 +49,6 @@ impl ApplicationHandler for App {
         let (depth_texture, depth_view, bind_group, uniform_buffer, camera_uniform, bind_group_layout) = render_pipeline_init(&device, &window_size);
         let render_pipeline = create_pipeline(&device, &surface_config, &bind_group_layout);
         let (crosshair_pipeline, crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&device, &surface_config);
-
-        let chunk_buffers: Vec<(glam::IVec3, Buffer, Buffer, u32)> = 
-            world.meshes.iter()
-            .filter(|(_, mesh)| !mesh
-            .indices.is_empty())
-            .map(|(pos, mesh)| {
-
-            let vertex_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor {
-
-                label: Some(&format!("Vertex Buffer for chunk at position {pos}")),
-                contents: cast_slice(&mesh.vertices), 
-                usage: BufferUsages::VERTEX,
-            });
-            let index_buffer: Buffer = device.create_buffer_init(&BufferInitDescriptor {
-
-                label: Some(&format!("Index Buffer for chunk at position {pos}")),
-                contents: cast_slice(&mesh.indices), 
-                usage: BufferUsages::INDEX,
-            });
-
-            (*pos, vertex_buffer, index_buffer, mesh.indices.len() as u32)
-        }).collect();
 
         // initialise a camera
         let camera: Camera = Camera {
@@ -102,7 +81,7 @@ impl ApplicationHandler for App {
             render_pipeline,
             crosshair_pipeline,
             crosshair_vertex_buffer,
-            chunk_buffers,
+            chunk_buffers: Vec::new(),
             camera,
             camera_uniform,
             uniform_buffer,
@@ -111,7 +90,7 @@ impl ApplicationHandler for App {
             depth_view,
 
             world,
-            last_player_chunk: IVec3::MAX,
+            chunk_streamer: ChunkStreamer::new(),
 
             last_frame,
             fps_timer,
@@ -279,36 +258,26 @@ impl ApplicationHandler for App {
 
                 let player_chunk = (state.camera.pos / CHUNK_LEN as f32).floor().as_ivec3();
 
-                if player_chunk != state.last_player_chunk {
-                    state.last_player_chunk = player_chunk;
+                let changed_chunks = state.chunk_streamer.update(&mut state.world, player_chunk);
+                state.chunk_buffers.retain(|(pos, _, _, _)| {
+                    !changed_chunks.contains(pos)
+                        && state.world.meshes.get(pos).is_some_and(|mesh| !mesh.indices.is_empty())
+                });
 
-                    // figure out which chunks were added or removed
-                    let remeshed: Vec<IVec3> = state.world.update(player_chunk);
-
-                    // remove stale buffers for unloaded chunks and remeshed chunks
-                    state.chunk_buffers.retain(|(pos, _, _, _)| {
-                        !remeshed.contains(pos) &&
-                        state.world.meshes.get(pos)
-                            .map(|m| !m.indices.is_empty())
-                            .unwrap_or(false)
-                    });
-
-                    // add buffers for newly loaded chunks
-                    for pos in &remeshed {
-                        if let Some(mesh) = state.world.meshes.get(pos) {
-                            if !mesh.indices.is_empty() {
-                                let vb = state.device.create_buffer_init(&BufferInitDescriptor {
-                                    label: None,
-                                    contents: cast_slice(&mesh.vertices),
-                                    usage: BufferUsages::VERTEX,
-                                });
-                                let ib = state.device.create_buffer_init(&BufferInitDescriptor {
-                                    label: None,
-                                    contents: cast_slice(&mesh.indices),
-                                    usage: BufferUsages::INDEX,
-                                });
-                                state.chunk_buffers.push((*pos, vb, ib, mesh.indices.len() as u32));
-                            }
+                for pos in changed_chunks {
+                    if let Some(mesh) = state.world.meshes.get(&pos) {
+                        if !mesh.indices.is_empty() {
+                            let vertex_buffer = state.device.create_buffer_init(&BufferInitDescriptor {
+                                label: None,
+                                contents: cast_slice(&mesh.vertices),
+                                usage: BufferUsages::VERTEX,
+                            });
+                            let index_buffer = state.device.create_buffer_init(&BufferInitDescriptor {
+                                label: None,
+                                contents: cast_slice(&mesh.indices),
+                                usage: BufferUsages::INDEX,
+                            });
+                            state.chunk_buffers.push((pos, vertex_buffer, index_buffer, mesh.indices.len() as u32));
                         }
                     }
                 }

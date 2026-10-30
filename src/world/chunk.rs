@@ -17,6 +17,7 @@ use crate::world::block::block_color;
 pub const CHUNK_LEN: usize = 16;
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
 
+#[derive(Clone)]
 pub struct Chunk {
 
     // chunk coordinates in world space

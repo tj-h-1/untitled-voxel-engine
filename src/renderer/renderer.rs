@@ -21,6 +21,7 @@ use crate::camera::camera::CameraUniform;
 use crate::input::input::MoveKeys;
 
 use crate::world::world::World;
+use crate::world::chunk_streamer::ChunkStreamer;
 
 #[derive(Default)]
 
@@ -39,8 +40,8 @@ pub struct RenderState {
     pub last_frame: Instant,
     pub dtime: f32,
 
-    pub last_player_chunk: IVec3,
     pub world: World,
+    pub chunk_streamer: ChunkStreamer,
 
     pub depth_view: TextureView,
     pub depth_texture: Texture,
