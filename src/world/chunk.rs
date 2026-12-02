@@ -1,7 +1,6 @@
 use glam::IVec3;
 
 use noise::Perlin;
-use noise::Simplex;
 use noise::NoiseFn;
 
 use std::collections::HashMap;
@@ -16,6 +15,13 @@ use crate::world::block::block_color;
 
 pub const CHUNK_LEN: usize = 16;
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
+const TERRAIN_BASE_HEIGHT: i32 = 64;
+const LARGE_HILL_AMPLITUDE: i32 = 48;
+const MEDIUM_HILL_AMPLITUDE: i32 = 16;
+const DETAIL_AMPLITUDE: i32 = 4;
+pub const MAX_TERRAIN_CHUNK_Y: i32 =
+    (TERRAIN_BASE_HEIGHT + LARGE_HILL_AMPLITUDE + MEDIUM_HILL_AMPLITUDE + DETAIL_AMPLITUDE)
+        / CHUNK_LEN as i32;
 
 #[derive(Clone)]
 pub struct Chunk {
@@ -78,13 +84,7 @@ impl Chunk {
             for z in 0..CHUNK_LEN {
                 let world_x: f64 = (self.coords.x as f64 * CHUNK_LEN as f64) + x as f64;
                 let world_z: f64 = (self.coords.z as f64 * CHUNK_LEN as f64) + z as f64;
-
-                let noise_val = 
-                    perlin.get([world_x * 0.003, world_z * 0.003]) * 48.0   // large rolling hills
-                  + perlin.get([world_x * 0.015, world_z * 0.015]) * 16.0   // medium hills
-                  + perlin.get([world_x * 0.06,  world_z * 0.06])  * 4.0;   // small surface detail
-                            
-                let height: i32 = 64 + noise_val as i32;
+                let height = terrain_height(&perlin, world_x, world_z);
 
                 for y in 0..CHUNK_LEN {
                     let world_y: i32 = (self.coords.y * CHUNK_LEN as i32) + y as i32;
@@ -106,6 +106,30 @@ impl Chunk {
         }
         self.has_solid
     }
+}
+
+pub fn max_terrain_chunk_y(chunk_x: i32, chunk_z: i32, seed: u32) -> i32 {
+    let perlin = Perlin::new(seed);
+    let mut max_height = i32::MIN;
+
+    for x in 0..CHUNK_LEN {
+        for z in 0..CHUNK_LEN {
+            let world_x = (chunk_x as f64 * CHUNK_LEN as f64) + x as f64;
+            let world_z = (chunk_z as f64 * CHUNK_LEN as f64) + z as f64;
+            max_height = max_height.max(terrain_height(&perlin, world_x, world_z));
+        }
+    }
+
+    max_height.div_euclid(CHUNK_LEN as i32)
+}
+
+fn terrain_height(perlin: &Perlin, world_x: f64, world_z: f64) -> i32 {
+    let noise_val =
+        perlin.get([world_x * 0.003, world_z * 0.003]) * LARGE_HILL_AMPLITUDE as f64
+            + perlin.get([world_x * 0.015, world_z * 0.015]) * MEDIUM_HILL_AMPLITUDE as f64
+            + perlin.get([world_x * 0.06, world_z * 0.06]) * DETAIL_AMPLITUDE as f64;
+
+    TERRAIN_BASE_HEIGHT + noise_val as i32
 }
     
 pub struct ChunkMesh {
@@ -139,7 +163,7 @@ impl ChunkMesh {
                         let world_z = chunk.coords.z as f32 * CHUNK_LEN as f32 + z as f32;
 
                         if voxel != 0 { // if the voxel is not empty
-                            // generate vertices and indices 
+                            // generate vertices and indices
                             // and only render face if neighbour voxel is empty or out of bounds
                             // face 1
                             let color: [f32; 3] = block_color(voxel);
@@ -231,3 +255,49 @@ impl ChunkMesh {
             return BLOCK_AIR; // treat out-of-bounds as air
         }
     }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terrain_generation_is_deterministic_for_a_seed() {
+        let coords = IVec3::new(2, 0, -1);
+        let mut first = Chunk::new(coords);
+        let mut second = Chunk::new(coords);
+
+        assert!(first.generate_terrain(1234));
+        assert!(second.generate_terrain(1234));
+        assert_eq!(first.voxels, second.voxels);
+    }
+
+    #[test]
+    fn terrain_column_top_bounds_generated_sections() {
+        let coords = IVec3::new(3, 0, -2);
+        let seed = 1234;
+        let top_y = max_terrain_chunk_y(coords.x, coords.z, seed);
+        let mut top_chunk = Chunk::new(IVec3::new(coords.x, top_y, coords.z));
+        let mut above_chunk = Chunk::new(IVec3::new(coords.x, top_y + 1, coords.z));
+
+        assert!(top_y <= MAX_TERRAIN_CHUNK_Y);
+        assert!(top_chunk.generate_terrain(seed));
+        assert!(!above_chunk.generate_terrain(seed));
+    }
+
+    #[test]
+    fn mesh_hides_faces_between_adjacent_chunks() {
+        let mut left = Chunk::new(IVec3::ZERO);
+        left.set_voxel(IVec3::new(15, 1, 1), BLOCK_STONE);
+        let mut right = Chunk::new(IVec3::X);
+        right.set_voxel(IVec3::new(0, 1, 1), BLOCK_STONE);
+
+        let mut chunks = HashMap::new();
+        chunks.insert(left.coords, left.clone());
+        chunks.insert(right.coords, right);
+
+        let mut mesh = ChunkMesh::new();
+        mesh.build_mesh(&left, &chunks);
+
+        assert_eq!(mesh.indices.len(), 30);
+    }
+}

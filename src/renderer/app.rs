@@ -129,25 +129,21 @@ impl ApplicationHandler for App {
             }
         
             WindowEvent::Resized(new_size) => {
-
-                
-                    resize(state, &new_size);
-                    let (depth_view, depth_texture) = depth_view(state, &new_size);
-                
-                    // apply surface config
-                    state
-                        .surface
-                        .configure(&state.device, &state.surface_config);
-                    state
-                        .depth_texture
-                        .create_view(&TextureViewDescriptor::default());
-                    state.
-                        depth_texture = depth_texture;
-                    state.
-                        depth_view = depth_view;
-                    // re-initialise the crosshair pipeline to update the aspect ratio correction
-                    (state.crosshair_pipeline, state.crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&state.device, &state.surface_config);
+                if new_size.width == 0 || new_size.height == 0 {
+                    return;
                 }
+
+                resize(state, &new_size);
+                let (depth_view, depth_texture) = depth_view(state, &new_size);
+                
+                state
+                    .surface
+                    .configure(&state.device, &state.surface_config);
+                state.depth_texture = depth_texture;
+                state.depth_view = depth_view;
+                (state.crosshair_pipeline, state.crosshair_vertex_buffer) =
+                    crosshair_pass::crosshair_pipeline_init(&state.device, &state.surface_config);
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed: bool = match event.state {
                     ElementState::Pressed => true,
@@ -197,7 +193,15 @@ impl ApplicationHandler for App {
                 if state.fps_timer >= Duration::from_secs(1).as_secs_f32() {
                     // display fps in window title
                     let average_fps: f32 = state.fps_count as f32 / state.fps_timer;
-                    state.window.set_title(&format!("Untitled Voxel Engine - FPS: {average_fps:.2}"));
+                    let average_frame_time_ms = state.fps_timer * 1000.0 / state.fps_count as f32;
+                    let (generated_chunks, meshed_chunks) =
+                        state.chunk_streamer.take_completed_counts();
+                    state.window.set_title(&format!(
+                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {}",
+                        state.world.chunks.len(),
+                        generated_chunks,
+                        meshed_chunks
+                    ));
 
                     // reset accumulators
                     state.fps_timer = Duration::ZERO.as_secs_f32();
@@ -236,25 +240,45 @@ impl ApplicationHandler for App {
                 
 
                 // initialise the frame that is being built
-                let frame: SurfaceTexture = state
-                    .surface
-                    .get_current_texture()
-                    .expect("surface should be initialised");
+                let frame: SurfaceTexture = match state.surface.get_current_texture() {
+                    Ok(frame) => frame,
+                    Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                        state
+                            .surface
+                            .configure(&state.device, &state.surface_config);
+                        state.window.request_redraw();
+                        return;
+                    }
+                    Err(wgpu::SurfaceError::Timeout) => {
+                        eprintln!("Timed out acquiring the next surface frame");
+                        state.window.request_redraw();
+                        return;
+                    }
+                    Err(wgpu::SurfaceError::OutOfMemory) => {
+                        eprintln!("Out of memory while acquiring the next surface frame");
+                        event_loop.exit();
+                        return;
+                    }
+                    Err(wgpu::SurfaceError::Other) => {
+                        eprintln!("Failed to acquire the next surface frame");
+                        state.window.request_redraw();
+                        return;
+                    }
+                };
 
                 // initialise the view to the frame
                 let view: TextureView =
                     frame.texture.create_view(&TextureViewDescriptor::default());
 
+                // update the view projection matrix
+                state
+                    .camera_uniform
+                    .update_view_proj(&state.camera, &state.surface_config);
                 state.queue.write_buffer(
                     &state.uniform_buffer,
                     0,
                     cast_slice(&[state.camera_uniform]),
                 );
-
-                // update the view projection matrix
-                state
-                    .camera_uniform
-                    .update_view_proj(&state.camera, &state.surface_config);
 
                 let player_chunk = (state.camera.pos / CHUNK_LEN as f32).floor().as_ivec3();
 

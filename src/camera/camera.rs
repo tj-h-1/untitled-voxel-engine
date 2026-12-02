@@ -72,7 +72,7 @@ impl CameraUniform {
         Self {
 
             view_proj: Mat4::IDENTITY.to_cols_array_2d(),
-            light_dir: Vec3::new(-0.4, -1.0, -0.3).normalize().to_array(),
+            light_dir: Vec3::new(0.4, 1.0, 0.3).normalize().to_array(),
             _padding: 0.0,
         }
     }

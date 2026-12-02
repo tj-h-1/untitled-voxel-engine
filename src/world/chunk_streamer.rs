@@ -3,10 +3,10 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
-use glam::IVec3;
+use glam::{IVec2, IVec3};
 
 use crate::player::PLAYER_RENDER_DISTANCE;
-use crate::world::chunk::{Chunk, ChunkMesh};
+use crate::world::chunk::{Chunk, ChunkMesh, max_terrain_chunk_y};
 use crate::world::world::World;
 
 const MAX_WORKERS: usize = 4;
@@ -126,12 +126,15 @@ pub struct ChunkStreamer {
     worker_count: usize,
     player_chunk: Option<IVec3>,
     desired: HashSet<IVec3>,
+    terrain_columns: HashMap<IVec2, i32>,
     pending: VecDeque<PendingJob>,
     queued_generations: HashSet<IVec3>,
     generating: HashSet<IVec3>,
     latest_mesh_revision: HashMap<IVec3, u64>,
     next_revision: u64,
     in_flight: usize,
+    completed_generations: usize,
+    completed_meshes: usize,
 }
 
 impl ChunkStreamer {
@@ -145,13 +148,23 @@ impl ChunkStreamer {
             worker_count,
             player_chunk: None,
             desired: HashSet::new(),
+            terrain_columns: HashMap::new(),
             pending: VecDeque::new(),
             queued_generations: HashSet::new(),
             generating: HashSet::new(),
             latest_mesh_revision: HashMap::new(),
             next_revision: 0,
             in_flight: 0,
+            completed_generations: 0,
+            completed_meshes: 0,
         }
+    }
+
+    pub fn take_completed_counts(&mut self) -> (usize, usize) {
+        (
+            std::mem::take(&mut self.completed_generations),
+            std::mem::take(&mut self.completed_meshes),
+        )
     }
 
     pub fn update(&mut self, world: &mut World, player_chunk: IVec3) -> Vec<IVec3> {
@@ -175,18 +188,15 @@ impl ChunkStreamer {
         player_chunk: IVec3,
         changed: &mut Vec<IVec3>,
     ) {
-        self.desired.clear();
-        for x in player_chunk.x - PLAYER_RENDER_DISTANCE..=player_chunk.x + PLAYER_RENDER_DISTANCE {
-            for y in
-                player_chunk.y - PLAYER_RENDER_DISTANCE..=player_chunk.y + PLAYER_RENDER_DISTANCE
-            {
-                for z in player_chunk.z - PLAYER_RENDER_DISTANCE
-                    ..=player_chunk.z + PLAYER_RENDER_DISTANCE
-                {
-                    self.desired.insert(IVec3::new(x, y, z));
-                }
-            }
+        let columns = horizontal_region(player_chunk);
+        self.terrain_columns
+            .retain(|column, _| columns.contains(column));
+        for column in &columns {
+            self.terrain_columns
+                .entry(*column)
+                .or_insert_with(|| max_terrain_chunk_y(column.x, column.y, world.seed));
         }
+        self.desired = desired_region(player_chunk, &columns, &self.terrain_columns);
 
         let unloaded: Vec<IVec3> = world
             .chunks
@@ -241,9 +251,11 @@ impl ChunkStreamer {
                     }
 
                     if let Some(chunk) = result.chunk {
+                        self.completed_generations += 1;
                         world.chunks.insert(result.pos, chunk);
                         match result.mesh {
                             Some(mesh) => {
+                                self.completed_meshes += 1;
                                 world.meshes.insert(result.pos, mesh);
                             }
                             None => {
@@ -266,6 +278,7 @@ impl ChunkStreamer {
                         continue;
                     }
 
+                    self.completed_meshes += 1;
                     match result.mesh {
                         Some(mesh) if !mesh.indices.is_empty() => {
                             world.meshes.insert(result.pos, mesh);
@@ -391,4 +404,115 @@ fn distance_squared(left: IVec3, right: IVec3) -> i64 {
     let y = i64::from(left.y) - i64::from(right.y);
     let z = i64::from(left.z) - i64::from(right.z);
     x * x + y * y + z * z
+}
+
+fn horizontal_region(player_chunk: IVec3) -> HashSet<IVec2> {
+    let radius = PLAYER_RENDER_DISTANCE;
+    let min_x = player_chunk.x.saturating_sub(radius);
+    let max_x = player_chunk.x.saturating_add(radius);
+    let min_z = player_chunk.z.saturating_sub(radius);
+    let max_z = player_chunk.z.saturating_add(radius);
+    let radius_squared = i64::from(radius) * i64::from(radius);
+    let mut columns = HashSet::new();
+
+    for x in min_x..=max_x {
+        for z in min_z..=max_z {
+            let dx = i64::from(x) - i64::from(player_chunk.x);
+            let dz = i64::from(z) - i64::from(player_chunk.z);
+            if dx * dx + dz * dz > radius_squared {
+                continue;
+            }
+
+            columns.insert(IVec2::new(x, z));
+        }
+    }
+
+    columns
+}
+
+fn desired_region(
+    player_chunk: IVec3,
+    columns: &HashSet<IVec2>,
+    terrain_columns: &HashMap<IVec2, i32>,
+) -> HashSet<IVec3> {
+    let radius = PLAYER_RENDER_DISTANCE;
+    let min_y = player_chunk.y.saturating_sub(radius);
+    let max_y = player_chunk.y.saturating_add(radius);
+    let mut desired = HashSet::new();
+
+    for column in columns {
+        let Some(&terrain_top_y) = terrain_columns.get(column) else {
+            continue;
+        };
+        let column_max_y = max_y.min(terrain_top_y);
+        if min_y > column_max_y {
+            continue;
+        }
+
+        for y in min_y..=column_max_y {
+            desired.insert(IVec3::new(column.x, y, column.y));
+        }
+    }
+
+    desired
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desired_region_uses_horizontal_radius_and_skips_empty_upper_sections() {
+        let player_chunk = IVec3::new(0, 4, 0);
+        let columns = horizontal_region(player_chunk);
+        let terrain_columns = columns
+            .iter()
+            .map(|column| (*column, crate::world::chunk::MAX_TERRAIN_CHUNK_Y))
+            .collect();
+        let desired = desired_region(player_chunk, &columns, &terrain_columns);
+
+        assert_eq!(desired.len(), 317 * 15);
+        assert!(desired.contains(&IVec3::new(10, 4, 0)));
+        assert!(!desired.contains(&IVec3::new(10, 4, 1)));
+        assert!(desired.contains(&IVec3::new(
+            0,
+            crate::world::chunk::MAX_TERRAIN_CHUNK_Y,
+            0
+        )));
+        assert!(!desired.contains(&IVec3::new(
+            0,
+            crate::world::chunk::MAX_TERRAIN_CHUNK_Y + 1,
+            0
+        )));
+        assert!(!desired.contains(&IVec3::new(0, -7, 0)));
+    }
+
+    #[test]
+    fn desired_region_is_empty_above_the_vertical_render_range_of_terrain() {
+        let player_chunk = IVec3::new(
+            0,
+            crate::world::chunk::MAX_TERRAIN_CHUNK_Y + PLAYER_RENDER_DISTANCE + 1,
+            0,
+        );
+        let columns = horizontal_region(player_chunk);
+        let terrain_columns = columns
+            .iter()
+            .map(|column| (*column, crate::world::chunk::MAX_TERRAIN_CHUNK_Y))
+            .collect();
+        let desired = desired_region(player_chunk, &columns, &terrain_columns);
+
+        assert!(desired.is_empty());
+    }
+
+    #[test]
+    fn desired_region_stops_at_each_columns_local_terrain_top() {
+        let player_chunk = IVec3::new(0, 4, 0);
+        let columns = horizontal_region(player_chunk);
+        let terrain_columns = columns.iter().map(|column| (*column, 2)).collect();
+        let desired = desired_region(player_chunk, &columns, &terrain_columns);
+
+        assert_eq!(desired.len(), 317 * 9);
+        assert!(desired.contains(&IVec3::new(0, 2, 0)));
+        assert!(!desired.contains(&IVec3::new(0, 3, 0)));
+    }
 }

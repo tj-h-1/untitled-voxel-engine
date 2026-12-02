@@ -39,6 +39,7 @@ This project focuses on developing an understanding of:
 - Multithreaded chunk generation
 - Asynchronous mesh building
 - Further optimisation work
+- Live FPS, frame-time, resident-chunk, generation, and meshing counters ✓
 
 ## Purpose
 
