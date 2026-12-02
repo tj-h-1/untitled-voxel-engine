@@ -5,6 +5,20 @@ use glam::Mat4;
 use crate::camera::frustum::Frustum;
 use crate::renderer::renderer::RenderState;
 
+pub fn draw_target_outline(state: &RenderState, render_pass: &mut RenderPass) {
+    if state.targeted_block.is_none() {
+        return;
+    }
+
+    render_pass.set_pipeline(&state.wireframe_pipeline);
+    render_pass.set_vertex_buffer(0, state.target_outline_vertex_buffer.slice(..));
+    render_pass.set_index_buffer(
+        state.target_outline_index_buffer.slice(..),
+        IndexFormat::Uint32,
+    );
+    render_pass.draw_indexed(0..24, 0, 0..1);
+}
+
 pub fn frustum_cull(state: &mut RenderState, render_pass: &mut RenderPass) {
 
     let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));

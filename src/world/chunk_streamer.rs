@@ -216,10 +216,13 @@ impl ChunkStreamer {
         self.terrain_columns
             .retain(|column, _| columns.contains(column));
         for column in &columns {
-            self.terrain_columns
+            let top_y = *self
+                .terrain_columns
                 .entry(*column)
                 .or_insert_with(|| max_terrain_chunk_y(column.x, column.y, world.seed));
+            world.set_terrain_column_top(*column, top_y);
         }
+        world.retain_terrain_columns(&columns);
         self.desired = desired_region(player_chunk, &columns, &self.terrain_columns);
 
         let unloaded: Vec<IVec3> = world

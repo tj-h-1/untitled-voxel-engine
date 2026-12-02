@@ -17,6 +17,7 @@ use glam::IVec3;
 
 use crate::camera::camera::Camera;
 use crate::camera::camera::CameraUniform;
+use crate::player::Player;
 
 use crate::input::input::MoveKeys;
 
@@ -49,12 +50,18 @@ pub struct RenderState {
     pub uniform_buffer: Buffer,
     pub camera_uniform: CameraUniform,
     pub camera: Camera,
+    pub player: Player,
+    pub flight_mode: bool,
+    pub flight_key_down: bool,
     pub crosshair_vertex_buffer: Buffer,
     pub crosshair_pipeline: RenderPipeline,
     pub render_pipeline: RenderPipeline,
     pub wireframe_pipeline: RenderPipeline,
     pub wireframe_enabled: bool,
     pub wireframe_key_down: bool,
+    pub targeted_block: Option<IVec3>,
+    pub target_outline_vertex_buffer: Buffer,
+    pub target_outline_index_buffer: Buffer,
     pub chunk_buffers: Vec<(IVec3, Buffer, Buffer, Buffer, u32, u32)>,
     pub surface_config: SurfaceConfiguration,
     pub queue: Queue,

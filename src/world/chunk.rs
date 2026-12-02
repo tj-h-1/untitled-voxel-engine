@@ -133,6 +133,11 @@ pub fn max_terrain_chunk_y(chunk_x: i32, chunk_z: i32, seed: u32) -> i32 {
     max_height.div_euclid(CHUNK_LEN as i32)
 }
 
+pub fn terrain_height_at(world_x: i32, world_z: i32, seed: u32) -> i32 {
+    let perlin = Perlin::new(seed);
+    terrain_height(&perlin, f64::from(world_x), f64::from(world_z))
+}
+
 fn terrain_height(perlin: &Perlin, world_x: f64, world_z: f64) -> i32 {
     let noise_val =
         perlin.get([world_x * 0.003, world_z * 0.003]) * LARGE_HILL_AMPLITUDE as f64

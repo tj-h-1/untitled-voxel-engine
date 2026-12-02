@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use glam::IVec3;
+use glam::{IVec2, IVec3};
 use rand::RngExt;
 use crate::world::block::{BLOCK_AIR, Voxel};
 use crate::world::chunk::{CHUNK_LEN, Chunk};
@@ -13,6 +13,7 @@ pub struct World {
     pub chunks: HashMap<IVec3, Chunk>,
     pub meshes: HashMap<IVec3, ChunkMesh>,
     pub seed: u32,
+    terrain_column_tops: HashMap<IVec2, i32>,
 }
 
 impl World {
@@ -22,6 +23,7 @@ impl World {
             chunks: HashMap::new(),
             meshes: HashMap::new(),
             seed: 0,
+            terrain_column_tops: HashMap::new(),
         }
     }
 
@@ -65,6 +67,27 @@ impl World {
         )
     }
 
+    pub fn is_solid_or_unloaded(&self, world_coords: IVec3) -> bool {
+        if let Some(voxel) = self.voxel_at(world_coords) {
+            return voxel != BLOCK_AIR;
+        }
+
+        let chunk_coords = Self::chunk_coords_for_voxel(world_coords);
+        let column = IVec2::new(chunk_coords.x, chunk_coords.z);
+        self.terrain_column_tops
+            .get(&column)
+            .map_or(true, |top_y| chunk_coords.y <= *top_y)
+    }
+
+    pub fn retain_terrain_columns(&mut self, columns: &std::collections::HashSet<IVec2>) {
+        self.terrain_column_tops
+            .retain(|column, _| columns.contains(column));
+    }
+
+    pub fn set_terrain_column_top(&mut self, column: IVec2, top_y: i32) {
+        self.terrain_column_tops.insert(column, top_y);
+    }
+
     fn local_coords_for_voxel(world_coords: IVec3) -> IVec3 {
         let chunk_len = CHUNK_LEN as i32;
         IVec3::new(
@@ -92,5 +115,14 @@ mod tests {
         assert!(world.set_voxel(IVec3::new(-1, 0, 0), BLOCK_AIR));
         assert!(!world.chunks[&IVec3::new(-1, 0, 0)].has_solid);
         assert_eq!(world.voxel_at(IVec3::new(-1, 0, 0)), Some(BLOCK_AIR));
+    }
+
+    #[test]
+    fn unloaded_sections_are_solid_below_terrain_and_air_above_it() {
+        let mut world = World::new();
+        world.set_terrain_column_top(IVec2::ZERO, 4);
+
+        assert!(world.is_solid_or_unloaded(IVec3::new(0, 64, 0)));
+        assert!(!world.is_solid_or_unloaded(IVec3::new(0, 144, 0)));
     }
 }

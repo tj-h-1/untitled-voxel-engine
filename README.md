@@ -25,6 +25,7 @@ This project focuses on developing an understanding of:
 - Chunk-based voxel worlds ✓
 - Infinite terrain generation ✓
 - Mouse block breaking and placement ✓
+- Walking, jumping, voxel collisions, and F-toggle flight ✓
 - Save/load functionality
 
 ### Rendering

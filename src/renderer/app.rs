@@ -19,25 +19,30 @@ use winit::{
     window::{CursorGrabMode, WindowId},
 };
 
-use glam::Vec3;
+use glam::{IVec3, Vec3};
 
 use crate::{input::input::MoveKeys, renderer::crosshair_pass};
-use crate::player::{PLAYER_SENSITIVITY, apply_movement};
+use crate::player::{PLAYER_EYE_HEIGHT, PLAYER_SENSITIVITY, Player};
 use crate::renderer::chunk_pass;
 use crate::renderer::context::{gpu_init, render_pipeline_init, window_init};
 use crate::renderer::pipeline::{create_pipeline, create_wireframe_pipeline};
-use crate::world::chunk::{CHUNK_LEN};
+use crate::world::chunk::{CHUNK_LEN, terrain_height_at};
 use crate::world::chunk_streamer::ChunkStreamer;
 use crate::world::world::World;
 use crate::world::block::{BLOCK_AIR, BLOCK_GRASS};
 use crate::world::raycast::raycast;
+use crate::renderer::vertex::Vertex;
 use crate::renderer::renderer::App;
 use crate::renderer::renderer::RenderState;
 use crate::camera::camera::Camera;
 use crate::renderer::depth::{depth_view, resize};
-use crate::player::PLAYER_SPEED;
 
 const BLOCK_REACH: f32 = 6.0;
+const TARGET_OUTLINE_INDICES: [u32; 24] = [
+    0, 1, 1, 2, 2, 3, 3, 0,
+    4, 5, 5, 6, 6, 7, 7, 4,
+    0, 4, 1, 5, 2, 6, 3, 7,
+];
 
 impl ApplicationHandler for App {
     // called when window creation is needed
@@ -54,18 +59,30 @@ impl ApplicationHandler for App {
         let render_pipeline = create_pipeline(&device, &surface_config, &bind_group_layout);
         let wireframe_pipeline =
             create_wireframe_pipeline(&device, &surface_config, &bind_group_layout);
+        let target_outline_vertex_buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Target block outline vertices"),
+            contents: cast_slice(&block_outline_vertices(IVec3::ZERO)),
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+        });
+        let target_outline_index_buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Target block outline indices"),
+            contents: cast_slice(&TARGET_OUTLINE_INDICES),
+            usage: BufferUsages::INDEX,
+        });
         let (crosshair_pipeline, crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&device, &surface_config);
 
         // initialise a camera
+        let spawn_z = 3;
         let camera: Camera = Camera {
             pos: Vec3 {
                 x: 0.0,
-                y: 75.0,
-                z: 3.0,
+                y: terrain_height_at(0, spawn_z, world.seed) as f32 + 0.5 + PLAYER_EYE_HEIGHT,
+                z: spawn_z as f32,
             },
             pitch: 0.0,
             yaw: 0.0,
         };
+        let player = Player::new(camera.pos);
         // --- general timing and input initialisation ---
         window.set_cursor_grab(CursorGrabMode::Locked).ok();
         window.set_cursor_visible(false);
@@ -88,10 +105,16 @@ impl ApplicationHandler for App {
             wireframe_pipeline,
             wireframe_enabled: false,
             wireframe_key_down: false,
+            targeted_block: None,
+            target_outline_vertex_buffer,
+            target_outline_index_buffer,
             crosshair_pipeline,
             crosshair_vertex_buffer,
             chunk_buffers: Vec::new(),
             camera,
+            player,
+            flight_mode: false,
+            flight_key_down: false,
             camera_uniform,
             uniform_buffer,
             bind_group,
@@ -176,6 +199,14 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(KeyCode::KeyD) => state.move_keys.d_press = pressed,
                     PhysicalKey::Code(KeyCode::Space) => state.move_keys.space_press = pressed,
                     PhysicalKey::Code(KeyCode::ShiftLeft) => state.move_keys.lshift_press = pressed,
+                    PhysicalKey::Code(KeyCode::KeyF) => {
+                        if pressed && !state.flight_key_down {
+                            state.flight_mode = !state.flight_mode;
+                            let status = if state.flight_mode { "ON" } else { "OFF" };
+                            println!("Flight mode: {status}");
+                        }
+                        state.flight_key_down = pressed;
+                    }
                     // clear all vertices and indices and reload chunk mesh with new terrain generation for testing purposes when F1 is pressed
                     //PhysicalKey::Code(KeyCode::F1) => {
                     //    state.world.meshes.get_mut(&IVec3::ZERO).unwrap().0.clear();
@@ -224,8 +255,9 @@ impl ApplicationHandler for App {
                     let (generated_chunks, meshed_chunks) =
                         state.chunk_streamer.take_completed_counts();
                     let wireframe_status = if state.wireframe_enabled { "ON" } else { "OFF" };
+                    let flight_status = if state.flight_mode { "ON" } else { "OFF" };
                     state.window.set_title(&format!(
-                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {} | Wireframe: {wireframe_status}",
+                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {} | Wireframe: {wireframe_status} | Flight: {flight_status}",
                         state.world.chunks.len(),
                         generated_chunks,
                         meshed_chunks
@@ -236,36 +268,31 @@ impl ApplicationHandler for App {
                     state.fps_count = 0;
                 }
 
-                let right: Vec3 = state.camera.movement_forward().cross(Vec3::Y).normalize();
-                let up: Vec3 = Vec3::Y;
-                let forward: Vec3 = state.camera.movement_forward();
-
-                // apply movement to camera
-                if state.move_keys.w_press {
-                    
-                    apply_movement(&mut state.camera, forward, PLAYER_SPEED, state.dtime);
+                state.player.update(
+                    &state.world,
+                    &state.camera,
+                    &state.move_keys,
+                    state.dtime,
+                    state.flight_mode,
+                );
+                state.camera.pos = state.player.camera_position();
+                let targeted_block = raycast(
+                    &state.world,
+                    state.camera.pos,
+                    state.camera.forward(),
+                    BLOCK_REACH,
+                )
+                .map(|hit| hit.block);
+                if targeted_block != state.targeted_block {
+                    state.targeted_block = targeted_block;
+                    if let Some(position) = targeted_block {
+                        state.queue.write_buffer(
+                            &state.target_outline_vertex_buffer,
+                            0,
+                            cast_slice(&block_outline_vertices(position)),
+                        );
+                    }
                 }
-                if state.move_keys.a_press {
-                    
-                    apply_movement(&mut state.camera, -right, PLAYER_SPEED, state.dtime);
-                }
-                if state.move_keys.s_press {
-                    
-                    apply_movement(&mut state.camera, -forward, PLAYER_SPEED, state.dtime);
-                }
-                if state.move_keys.d_press {
-                    
-                    apply_movement(&mut state.camera, right, PLAYER_SPEED, state.dtime);
-                }
-                if state.move_keys.space_press {
-                    
-                    apply_movement(&mut state.camera, up, PLAYER_SPEED, state.dtime);
-                }
-                if state.move_keys.lshift_press {
-                    
-                    apply_movement(&mut state.camera, -up, PLAYER_SPEED, state.dtime);
-                }
-                
 
                 // initialise the frame that is being built
                 let frame: SurfaceTexture = match state.surface.get_current_texture() {
@@ -390,6 +417,7 @@ impl ApplicationHandler for App {
                     render_pass.set_pipeline(&state.render_pipeline);
                     render_pass.set_bind_group(0, &state.bind_group, &[]);
                     chunk_pass::frustum_cull(state, &mut render_pass);
+                    chunk_pass::draw_target_outline(state, &mut render_pass);
                     crosshair_pass::render_crosshair(state, &mut render_pass);
                 }
 
@@ -447,8 +475,7 @@ fn edit_target_block(state: &mut RenderState, place_block: bool) {
         let Some(position) = hit.previous_empty else {
             return;
         };
-        let camera_voxel = (state.camera.pos + Vec3::splat(0.5)).floor().as_ivec3();
-        if position == camera_voxel {
+        if state.player.intersects_voxel(position) {
             return;
         }
         (position, BLOCK_GRASS)
@@ -459,4 +486,24 @@ fn edit_target_block(state: &mut RenderState, place_block: bool) {
     if state.world.set_voxel(position, block) {
         state.chunk_streamer.voxel_edited(&state.world, position);
     }
+}
+
+fn block_outline_vertices(position: IVec3) -> [Vertex; 8] {
+    let center = position.as_vec3();
+    let corners = [
+        Vec3::new(-0.505, -0.505, -0.505),
+        Vec3::new(0.505, -0.505, -0.505),
+        Vec3::new(0.505, 0.505, -0.505),
+        Vec3::new(-0.505, 0.505, -0.505),
+        Vec3::new(-0.505, -0.505, 0.505),
+        Vec3::new(0.505, -0.505, 0.505),
+        Vec3::new(0.505, 0.505, 0.505),
+        Vec3::new(-0.505, 0.505, 0.505),
+    ];
+
+    corners.map(|corner| Vertex {
+        pos: (center + corner).to_array(),
+        color: [1.0, 1.0, 0.0],
+        normal: [0.0, 1.0, 0.0],
+    })
 }
