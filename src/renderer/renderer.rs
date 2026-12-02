@@ -23,6 +23,7 @@ use crate::input::input::MoveKeys;
 
 use crate::world::world::World;
 use crate::world::chunk_streamer::ChunkStreamer;
+use crate::world::block::Voxel;
 
 #[derive(Default)]
 
@@ -51,6 +52,7 @@ pub struct RenderState {
     pub camera_uniform: CameraUniform,
     pub camera: Camera,
     pub player: Player,
+    pub selected_block: Voxel,
     pub flight_mode: bool,
     pub flight_key_down: bool,
     pub crosshair_vertex_buffer: Buffer,
