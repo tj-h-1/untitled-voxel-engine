@@ -26,7 +26,7 @@ This project focuses on developing an understanding of:
 - Infinite terrain generation ✓
 - Mouse block breaking and placement ✓
 - Walking, jumping, voxel collisions, and F-toggle flight ✓
-- Save/load functionality
+- World seed and block edits save on exit and load on startup ✓
 
 ### Rendering
 - Chunk meshing ✓
@@ -47,3 +47,5 @@ This project focuses on developing an understanding of:
 ## Purpose
 
 The goal of UVE is not just to create a voxel engine, but to understand the technology behind one. Each feature is implemented as a learning exercise, helping build knowledge of graphics programming, engine architecture, and rust development.
+
+The current world is saved to `world.uve` in the working directory when the game closes, and loaded again at startup.

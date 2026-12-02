@@ -6,6 +6,7 @@ use std::thread::{self, JoinHandle};
 use glam::{IVec2, IVec3};
 
 use crate::player::PLAYER_RENDER_DISTANCE;
+use crate::world::block::Voxel;
 use crate::world::chunk::{CHUNK_LEN, Chunk, ChunkMesh, max_terrain_chunk_y};
 use crate::world::world::World;
 
@@ -30,6 +31,7 @@ struct WorkerTask {
     seed: u32,
     chunk: Option<Chunk>,
     neighbours: HashMap<IVec3, Chunk>,
+    voxel_overrides: Vec<(IVec3, Voxel)>,
 }
 
 struct WorkerResult {
@@ -71,6 +73,9 @@ impl WorkerPool {
                     let mut chunk = task.chunk.unwrap_or_else(|| Chunk::new(task.pos));
                     if generated {
                         chunk.generate_terrain(task.seed);
+                        for (local_coords, voxel) in &task.voxel_overrides {
+                            chunk.set_voxel(*local_coords, *voxel);
+                        }
                     }
 
                     let mesh = if chunk.has_solid {
@@ -335,6 +340,7 @@ impl ChunkStreamer {
                         seed: world.seed,
                         chunk: None,
                         neighbours: neighbour_snapshot(world, pos),
+                        voxel_overrides: world.voxel_overrides_for_chunk(pos),
                     }
                 }
                 PendingJob::Mesh(pos, revision) => {
@@ -348,6 +354,7 @@ impl ChunkStreamer {
                         seed: world.seed,
                         chunk: Some(chunk),
                         neighbours: neighbour_snapshot(world, pos),
+                        voxel_overrides: Vec::new(),
                     }
                 }
             };

@@ -38,6 +38,7 @@ use crate::camera::camera::Camera;
 use crate::renderer::depth::{depth_view, resize};
 
 const BLOCK_REACH: f32 = 6.0;
+const WORLD_SAVE_PATH: &str = "world.uve";
 const TARGET_OUTLINE_INDICES: [u32; 24] = [
     0, 1, 1, 2, 2, 3, 3, 0,
     4, 5, 5, 6, 6, 7, 7, 4,
@@ -52,8 +53,22 @@ impl ApplicationHandler for App {
         let (device, surface_config, surface, queue) = gpu_init(&window, &window_size);
 
         // world initialisation
-        let mut world: World = World::new();
-        world.generate_seed();
+        let world = match World::load(WORLD_SAVE_PATH) {
+            Ok(Some(world)) => {
+                println!("Loaded world from {WORLD_SAVE_PATH} (seed: {})", world.seed);
+                world
+            }
+            Ok(None) => {
+                let mut world = World::new();
+                world.generate_seed();
+                world
+            }
+            Err(error) => {
+                eprintln!("Failed to load {WORLD_SAVE_PATH}: {error}");
+                event_loop.exit();
+                return;
+            }
+        };
 
         let (depth_texture, depth_view, bind_group, uniform_buffer, camera_uniform, bind_group_layout) = render_pipeline_init(&device, &window_size);
         let render_pipeline = create_pipeline(&device, &surface_config, &bind_group_layout);
@@ -153,10 +168,9 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => {
 
                 println!("Event: CloseRequested; Closing Engine.");
+                save_world(state);
                 // flush all pending gpu work before exiting
-                if let Some(state) = &self.state {
-                    state.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-                }
+                state.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
                 event_loop.exit();
             }
         
@@ -233,7 +247,10 @@ impl ApplicationHandler for App {
                         }
                         state.wireframe_key_down = pressed;
                     }
-                    PhysicalKey::Code(KeyCode::Escape) => event_loop.exit(),
+                    PhysicalKey::Code(KeyCode::Escape) => {
+                        save_world(state);
+                        event_loop.exit();
+                    }
                     _ => {}
                 }
             }
@@ -478,6 +495,7 @@ fn edit_target_block(state: &mut RenderState, place_block: bool) {
         if state.player.intersects_voxel(position) {
             return;
         }
+
         (position, BLOCK_GRASS)
     } else {
         (hit.block, BLOCK_AIR)
@@ -485,6 +503,13 @@ fn edit_target_block(state: &mut RenderState, place_block: bool) {
 
     if state.world.set_voxel(position, block) {
         state.chunk_streamer.voxel_edited(&state.world, position);
+    }
+}
+
+fn save_world(state: &RenderState) {
+    match state.world.save(WORLD_SAVE_PATH) {
+        Ok(()) => println!("Saved world to {WORLD_SAVE_PATH}"),
+        Err(error) => eprintln!("Failed to save {WORLD_SAVE_PATH}: {error}"),
     }
 }
 
