@@ -9,7 +9,7 @@ pub fn frustum_cull(state: &mut RenderState, render_pass: &mut RenderPass) {
 
     let frustum: Frustum = Frustum::from_matrix(Mat4::from_cols_array_2d(&state.camera_uniform.view_proj));
 
-    for (chunk_pos, vb, ib, index_count) in &state.chunk_buffers {
+    for (chunk_pos, vb, ib, _, index_count, _) in &state.chunk_buffers {
         if *index_count == 0 {
             continue;
         }
@@ -18,6 +18,21 @@ pub fn frustum_cull(state: &mut RenderState, render_pass: &mut RenderPass) {
             render_pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
             render_pass.draw_indexed(0..*index_count, 0, 0..1);
         }
-    }           
+    }
+
+    if state.wireframe_enabled {
+        render_pass.set_pipeline(&state.wireframe_pipeline);
+        for (chunk_pos, vertex_buffer, _, wireframe_buffer, _, wireframe_index_count) in
+            &state.chunk_buffers
+        {
+            if *wireframe_index_count == 0 || !frustum.is_chunk_visible(*chunk_pos) {
+                continue;
+            }
+
+            render_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+            render_pass.set_index_buffer(wireframe_buffer.slice(..), IndexFormat::Uint32);
+            render_pass.draw_indexed(0..*wireframe_index_count, 0, 0..1);
+        }
+    }
 }
     

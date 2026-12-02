@@ -25,7 +25,7 @@ use crate::{input::input::MoveKeys, renderer::crosshair_pass};
 use crate::player::{PLAYER_SENSITIVITY, apply_movement};
 use crate::renderer::chunk_pass;
 use crate::renderer::context::{gpu_init, render_pipeline_init, window_init};
-use crate::renderer::pipeline::create_pipeline;
+use crate::renderer::pipeline::{create_pipeline, create_wireframe_pipeline};
 use crate::world::chunk::{CHUNK_LEN};
 use crate::world::chunk_streamer::ChunkStreamer;
 use crate::world::world::World;
@@ -48,6 +48,8 @@ impl ApplicationHandler for App {
 
         let (depth_texture, depth_view, bind_group, uniform_buffer, camera_uniform, bind_group_layout) = render_pipeline_init(&device, &window_size);
         let render_pipeline = create_pipeline(&device, &surface_config, &bind_group_layout);
+        let wireframe_pipeline =
+            create_wireframe_pipeline(&device, &surface_config, &bind_group_layout);
         let (crosshair_pipeline, crosshair_vertex_buffer) = crosshair_pass::crosshair_pipeline_init(&device, &surface_config);
 
         // initialise a camera
@@ -79,6 +81,9 @@ impl ApplicationHandler for App {
             queue,
             surface_config,
             render_pipeline,
+            wireframe_pipeline,
+            wireframe_enabled: false,
+            wireframe_key_down: false,
             crosshair_pipeline,
             crosshair_vertex_buffer,
             chunk_buffers: Vec::new(),
@@ -175,6 +180,14 @@ impl ApplicationHandler for App {
                     //        usage: BufferUsages::INDEX,
                     //    });
                     //}
+                    PhysicalKey::Code(KeyCode::F3) => {
+                        if pressed && !state.wireframe_key_down {
+                            state.wireframe_enabled = !state.wireframe_enabled;
+                            let status = if state.wireframe_enabled { "ON" } else { "OFF" };
+                            println!("Greedy mesh wireframe: {status}");
+                        }
+                        state.wireframe_key_down = pressed;
+                    }
                     PhysicalKey::Code(KeyCode::Escape) => event_loop.exit(),
                     _ => {}
                 }
@@ -196,8 +209,9 @@ impl ApplicationHandler for App {
                     let average_frame_time_ms = state.fps_timer * 1000.0 / state.fps_count as f32;
                     let (generated_chunks, meshed_chunks) =
                         state.chunk_streamer.take_completed_counts();
+                    let wireframe_status = if state.wireframe_enabled { "ON" } else { "OFF" };
                     state.window.set_title(&format!(
-                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {}",
+                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {} | Wireframe: {wireframe_status}",
                         state.world.chunks.len(),
                         generated_chunks,
                         meshed_chunks
@@ -283,7 +297,7 @@ impl ApplicationHandler for App {
                 let player_chunk = (state.camera.pos / CHUNK_LEN as f32).floor().as_ivec3();
 
                 let changed_chunks = state.chunk_streamer.update(&mut state.world, player_chunk);
-                state.chunk_buffers.retain(|(pos, _, _, _)| {
+                state.chunk_buffers.retain(|(pos, _, _, _, _, _)| {
                     !changed_chunks.contains(pos)
                         && state.world.meshes.get(pos).is_some_and(|mesh| !mesh.indices.is_empty())
                 });
@@ -301,7 +315,20 @@ impl ApplicationHandler for App {
                                 contents: cast_slice(&mesh.indices),
                                 usage: BufferUsages::INDEX,
                             });
-                            state.chunk_buffers.push((pos, vertex_buffer, index_buffer, mesh.indices.len() as u32));
+                            let wireframe_indices = mesh.wireframe_indices();
+                            let wireframe_index_buffer = state.device.create_buffer_init(&BufferInitDescriptor {
+                                label: None,
+                                contents: cast_slice(&wireframe_indices),
+                                usage: BufferUsages::INDEX,
+                            });
+                            state.chunk_buffers.push((
+                                pos,
+                                vertex_buffer,
+                                index_buffer,
+                                wireframe_index_buffer,
+                                mesh.indices.len() as u32,
+                                wireframe_indices.len() as u32,
+                            ));
                         }
                     }
                 }

@@ -142,97 +142,150 @@ impl ChunkMesh {
 
     pub fn new() -> Self {
         Self {
-            vertices: Vec::with_capacity(8192),
-            indices: Vec::with_capacity(12288),
+            vertices: Vec::with_capacity(24),
+            indices: Vec::with_capacity(36),
         }
     }
 
     
 
     pub fn build_mesh(&mut self, chunk: &Chunk, chunks: &HashMap<IVec3, Chunk>) {
+        let faces = [
+            (IVec3::X, 1, 2),
+            (-IVec3::X, 2, 1),
+            (IVec3::Y, 2, 0),
+            (-IVec3::Y, 0, 2),
+            (IVec3::Z, 0, 1),
+            (-IVec3::Z, 1, 0),
+        ];
 
-        // iterate through voxels in the chunk and generate vertices and indices for all visible voxel faces
-        for x in 0..CHUNK_LEN {
-            for y in 0..CHUNK_LEN {
-                for z in 0..CHUNK_LEN {
-                    let local_coords: IVec3 = IVec3::new(x as i32, y as i32, z as i32);
-                        let voxel: u8 = chunk.get_voxel(local_coords).unwrap();
+        for (normal, u_axis, v_axis) in faces {
+            let axis = 3 - u_axis - v_axis;
+            let mut mask = [BLOCK_AIR; CHUNK_LEN * CHUNK_LEN];
 
-                        let world_x = chunk.coords.x as f32 * CHUNK_LEN as f32 + x as f32;
-                        let world_y = chunk.coords.y as f32 * CHUNK_LEN as f32 + y as f32;
-                        let world_z = chunk.coords.z as f32 * CHUNK_LEN as f32 + z as f32;
+            for slice in 0..CHUNK_LEN {
+                mask.fill(BLOCK_AIR);
+                for v in 0..CHUNK_LEN {
+                    for u in 0..CHUNK_LEN {
+                        let mut local = IVec3::ZERO;
+                        local[axis] = slice as i32;
+                        local[u_axis] = u as i32;
+                        local[v_axis] = v as i32;
 
-                        if voxel != 0 { // if the voxel is not empty
-                            // generate vertices and indices
-                            // and only render face if neighbour voxel is empty or out of bounds
-                            // face 1
-                            let color: [f32; 3] = block_color(voxel);
-                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 0, 1)) == 0 {
-                                let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 0.0, 1.0] }); 
-                                self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
-                            }
-                            
-                            // face 2
-                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 0, -1)) == 0 {
-                                let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, 0.0, -1.0] }); 
-                                self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
-                            }
-                            
-                            // face 3
-                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(-1, 0, 0)) == 0 {
-                                let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [-1.0, 0.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [-1.0, 0.0, 0.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [-1.0, 0.0, 0.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [-1.0, 0.0, 0.0] });
-                                self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
-                            }
+                        let voxel = chunk.get_voxel(local).unwrap_or(BLOCK_AIR);
+                        if voxel != BLOCK_AIR
+                            && get_voxel_global(chunks, chunk.coords, local + normal) == BLOCK_AIR
+                        {
+                            mask[v * CHUNK_LEN + u] = voxel;
+                        }
+                    }
+                }
 
-                            // face 4
-                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(1, 0, 0)) == 0 {
-                                let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [1.0, 0.0, 0.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [1.0, 0.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [1.0, 0.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [1.0, 0.0, 0.0] });
-                                self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
-                            }
-                            
+                for v in 0..CHUNK_LEN {
+                    let mut u = 0;
+                    while u < CHUNK_LEN {
+                        let voxel = mask[v * CHUNK_LEN + u];
+                        if voxel == BLOCK_AIR {
+                            u += 1;
+                            continue;
+                        }
 
-                            // face 5
-                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, 1, 0)) == 0 {
-                                let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 1.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z + 0.5], color: color, normal: [0.0, 1.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 1.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y + 0.5, world_z - 0.5], color: color, normal: [0.0, 1.0, 0.0] });
-                                self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
-                            }
+                        let mut width = 1;
+                        while u + width < CHUNK_LEN
+                            && mask[v * CHUNK_LEN + u + width] == voxel
+                        {
+                            width += 1;
+                        }
 
-                            // face 6
-                            if get_voxel_global(chunks, chunk.coords, local_coords + IVec3::new(0, -1, 0)) == 0 {
-                                let b: u32 = self.vertices.len() as u32;
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, -1.0, 0.0] });
-                                self.vertices.push(Vertex { pos: [world_x - 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, -1.0, 0.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z - 0.5], color: color, normal: [0.0, -1.0, 0.0] }); 
-                                self.vertices.push(Vertex { pos: [world_x + 0.5, world_y - 0.5, world_z + 0.5], color: color, normal: [0.0, -1.0, 0.0] }); 
-                                self.indices.extend_from_slice(&[b, b+1, b+2, b, b+2, b+3]);
+                        let mut height = 1;
+                        'height: while v + height < CHUNK_LEN {
+                            for offset in 0..width {
+                                if mask[(v + height) * CHUNK_LEN + u + offset] != voxel {
+                                    break 'height;
+                                }
                             }
+                            height += 1;
+                        }
+
+                        for row in 0..height {
+                            for column in 0..width {
+                                mask[(v + row) * CHUNK_LEN + u + column] = BLOCK_AIR;
+                            }
+                        }
+
+                        self.push_quad(chunk, normal, u_axis, v_axis, axis, slice, u, v, width, height, voxel);
+                        u += width;
                     }
                 }
             }
         }
     }
+
+    pub fn wireframe_indices(&self) -> Vec<u32> {
+        let mut indices = Vec::with_capacity(self.vertices.len() / 4 * 8);
+        for quad in 0..self.vertices.len() / 4 {
+            let base = (quad * 4) as u32;
+            indices.extend_from_slice(&[
+                base,
+                base + 1,
+                base + 1,
+                base + 2,
+                base + 2,
+                base + 3,
+                base + 3,
+                base,
+            ]);
+        }
+        indices
+    }
+
+    fn push_quad(
+        &mut self,
+        chunk: &Chunk,
+        normal: IVec3,
+        u_axis: usize,
+        v_axis: usize,
+        axis: usize,
+        slice: usize,
+        u: usize,
+        v: usize,
+        width: usize,
+        height: usize,
+        voxel: Voxel,
+    ) {
+        let mut local = IVec3::ZERO;
+        local[axis] = slice as i32;
+        local[u_axis] = u as i32;
+        local[v_axis] = v as i32;
+
+        let u_direction = unit_axis(u_axis).as_vec3();
+        let v_direction = unit_axis(v_axis).as_vec3();
+        let normal = normal.as_vec3();
+        let center = chunk.coords.as_vec3() * CHUNK_LEN as f32 + local.as_vec3();
+        let origin = center + normal * 0.5 - u_direction * 0.5 - v_direction * 0.5;
+        let width = u_direction * width as f32;
+        let height = v_direction * height as f32;
+        let positions = [origin, origin + width, origin + width + height, origin + height];
+        let color = block_color(voxel);
+        let base = self.vertices.len() as u32;
+
+        for position in positions {
+            self.vertices.push(Vertex {
+                pos: position.to_array(),
+                color,
+                normal: normal.to_array(),
+            });
+        }
+        self.indices
+            .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
 }
 
+fn unit_axis(axis: usize) -> IVec3 {
+    let mut direction = IVec3::ZERO;
+    direction[axis] = 1;
+    direction
+}
 
     // check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
     pub fn get_voxel_global(chunks: &HashMap<IVec3, Chunk>, chunk_coords: IVec3, local_coords: IVec3) -> Voxel {
@@ -299,5 +352,34 @@ mod tests {
         mesh.build_mesh(&left, &chunks);
 
         assert_eq!(mesh.indices.len(), 30);
+    }
+
+    #[test]
+    fn greedy_mesh_merges_solid_chunk_faces_with_outward_winding() {
+        use glam::Vec3;
+
+        let mut chunk = Chunk::new(IVec3::ZERO);
+        chunk.voxels.fill(BLOCK_STONE);
+        chunk.has_solid = true;
+
+        let mut chunks = HashMap::new();
+        chunks.insert(chunk.coords, chunk.clone());
+
+        let mut mesh = ChunkMesh::new();
+        mesh.build_mesh(&chunk, &chunks);
+
+        assert_eq!(mesh.vertices.len(), 24);
+        assert_eq!(mesh.indices.len(), 36);
+        let wireframe_indices = mesh.wireframe_indices();
+        assert_eq!(wireframe_indices.len(), 48);
+        assert_eq!(&wireframe_indices[..8], &[0, 1, 1, 2, 2, 3, 3, 0]);
+        for triangle in mesh.indices.chunks_exact(3) {
+            let a = Vec3::from_array(mesh.vertices[triangle[0] as usize].pos);
+            let b = Vec3::from_array(mesh.vertices[triangle[1] as usize].pos);
+            let c = Vec3::from_array(mesh.vertices[triangle[2] as usize].pos);
+            let normal = Vec3::from_array(mesh.vertices[triangle[0] as usize].normal);
+
+            assert!((b - a).cross(c - a).dot(normal) > 0.0);
+        }
     }
 }

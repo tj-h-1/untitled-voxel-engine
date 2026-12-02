@@ -29,7 +29,8 @@ This project focuses on developing an understanding of:
 ### Rendering
 - Chunk meshing ✓
 - Face culling ✓
-- Greedy meshing
+- Greedy meshing ✓
+- F3 wireframe overlay for inspecting merged faces ✓
 - Frustum culling ✓
 - Basic Directional Lighting ✓
 - Instanced rendering
