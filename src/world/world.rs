@@ -140,7 +140,7 @@ impl World {
         }
 
         let path = path.as_ref();
-        let temp_path = path.with_extension("tmp");
+        let temp_path = path.with_extension("uve.tmp");
         fs::write(&temp_path, bytes)?;
         fs::rename(temp_path, path)
     }
