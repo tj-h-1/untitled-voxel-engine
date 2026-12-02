@@ -6,7 +6,7 @@ use std::thread::{self, JoinHandle};
 use glam::{IVec2, IVec3};
 
 use crate::player::PLAYER_RENDER_DISTANCE;
-use crate::world::chunk::{Chunk, ChunkMesh, max_terrain_chunk_y};
+use crate::world::chunk::{CHUNK_LEN, Chunk, ChunkMesh, max_terrain_chunk_y};
 use crate::world::world::World;
 
 const MAX_WORKERS: usize = 4;
@@ -165,6 +165,30 @@ impl ChunkStreamer {
             std::mem::take(&mut self.completed_generations),
             std::mem::take(&mut self.completed_meshes),
         )
+    }
+
+    pub fn voxel_edited(&mut self, world: &World, voxel_pos: IVec3) {
+        let changed_chunk = World::chunk_coords_for_voxel(voxel_pos);
+        self.queue_edited_chunk_mesh(world, changed_chunk);
+
+        let chunk_len = CHUNK_LEN as i32;
+        let local = IVec3::new(
+            voxel_pos.x.rem_euclid(chunk_len),
+            voxel_pos.y.rem_euclid(chunk_len),
+            voxel_pos.z.rem_euclid(chunk_len),
+        );
+        for (is_boundary, direction) in [
+            (local.x == 0, -IVec3::X),
+            (local.x == chunk_len - 1, IVec3::X),
+            (local.y == 0, -IVec3::Y),
+            (local.y == chunk_len - 1, IVec3::Y),
+            (local.z == 0, -IVec3::Z),
+            (local.z == chunk_len - 1, IVec3::Z),
+        ] {
+            if is_boundary {
+                self.queue_solid_chunk_mesh(world, changed_chunk + direction);
+            }
+        }
     }
 
     pub fn update(&mut self, world: &mut World, player_chunk: IVec3) -> Vec<IVec3> {
@@ -363,6 +387,20 @@ impl ChunkStreamer {
         self.latest_mesh_revision.insert(pos, self.next_revision);
         self.pending
             .push_front(PendingJob::Mesh(pos, self.next_revision));
+    }
+
+    fn queue_edited_chunk_mesh(&mut self, world: &World, pos: IVec3) {
+        if self.desired.contains(&pos) && world.chunks.contains_key(&pos) {
+            self.queue_mesh(pos);
+        }
+    }
+
+    fn queue_solid_chunk_mesh(&mut self, world: &World, pos: IVec3) {
+        if self.desired.contains(&pos)
+            && world.chunks.get(&pos).is_some_and(|chunk| chunk.has_solid)
+        {
+            self.queue_mesh(pos);
+        }
     }
 }
 

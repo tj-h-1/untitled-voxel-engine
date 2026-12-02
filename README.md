@@ -24,6 +24,7 @@ This project focuses on developing an understanding of:
 ### World Systems
 - Chunk-based voxel worlds ✓
 - Infinite terrain generation ✓
+- Mouse block breaking and placement ✓
 - Save/load functionality
 
 ### Rendering

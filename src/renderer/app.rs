@@ -13,7 +13,7 @@ use wgpu::{
 
 use winit::{
     application::ApplicationHandler,
-    event::{DeviceEvent, ElementState, WindowEvent},
+    event::{DeviceEvent, ElementState, MouseButton, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, WindowId},
@@ -29,11 +29,15 @@ use crate::renderer::pipeline::{create_pipeline, create_wireframe_pipeline};
 use crate::world::chunk::{CHUNK_LEN};
 use crate::world::chunk_streamer::ChunkStreamer;
 use crate::world::world::World;
+use crate::world::block::{BLOCK_AIR, BLOCK_GRASS};
+use crate::world::raycast::raycast;
 use crate::renderer::renderer::App;
 use crate::renderer::renderer::RenderState;
 use crate::camera::camera::Camera;
 use crate::renderer::depth::{depth_view, resize};
 use crate::player::PLAYER_SPEED;
+
+const BLOCK_REACH: f32 = 6.0;
 
 impl ApplicationHandler for App {
     // called when window creation is needed
@@ -149,6 +153,16 @@ impl ApplicationHandler for App {
                 (state.crosshair_pipeline, state.crosshair_vertex_buffer) =
                     crosshair_pass::crosshair_pipeline_init(&state.device, &state.surface_config);
             }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => edit_target_block(state, false),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Right,
+                ..
+            } => edit_target_block(state, true),
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed: bool = match event.state {
                     ElementState::Pressed => true,
@@ -331,6 +345,7 @@ impl ApplicationHandler for App {
                             ));
                         }
                     }
+
                 }
 
                 
@@ -415,5 +430,33 @@ impl ApplicationHandler for App {
 
             _ => {}
         }
+    }
+}
+
+fn edit_target_block(state: &mut RenderState, place_block: bool) {
+    let Some(hit) = raycast(
+        &state.world,
+        state.camera.pos,
+        state.camera.forward(),
+        BLOCK_REACH,
+    ) else {
+        return;
+    };
+
+    let (position, block) = if place_block {
+        let Some(position) = hit.previous_empty else {
+            return;
+        };
+        let camera_voxel = (state.camera.pos + Vec3::splat(0.5)).floor().as_ivec3();
+        if position == camera_voxel {
+            return;
+        }
+        (position, BLOCK_GRASS)
+    } else {
+        (hit.block, BLOCK_AIR)
+    };
+
+    if state.world.set_voxel(position, block) {
+        state.chunk_streamer.voxel_edited(&state.world, position);
     }
 }

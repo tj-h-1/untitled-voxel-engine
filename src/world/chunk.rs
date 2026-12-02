@@ -72,7 +72,17 @@ impl Chunk {
          if Self::is_in_bounds(local_coords) {
 
             let index: usize = Self::coords_to_index(local_coords);
+            let previous = self.voxels[index];
+            if previous == voxel {
+                return;
+            }
+
             self.voxels[index] = voxel;
+            if voxel != BLOCK_AIR {
+                self.has_solid = true;
+            } else if previous != BLOCK_AIR {
+                self.has_solid = self.voxels.iter().any(|&block| block != BLOCK_AIR);
+            }
         }
     }
 
