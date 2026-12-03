@@ -3,8 +3,7 @@ use std::time::{Duration, Instant};
 use bytemuck::cast_slice;
 
 use wgpu::{
-    
-    BufferUsages, CommandBuffer, CommandEncoder,
+    Buffer, BufferUsages, CommandBuffer, CommandEncoder,
     Operations, RenderPass, RenderPassColorAttachment,
     RenderPassDepthStencilAttachment, RenderPassDescriptor, 
     StoreOp,SurfaceTexture, TextureView, TextureViewDescriptor,
@@ -251,7 +250,7 @@ impl ApplicationHandler for App {
                     //}
                     PhysicalKey::Code(KeyCode::F3) => {
                         if pressed && !state.wireframe_key_down {
-                            state.wireframe_enabled = !state.wireframe_enabled;
+                            set_wireframe_enabled(state, !state.wireframe_enabled);
                             let status = if state.wireframe_enabled { "ON" } else { "OFF" };
                             println!("Greedy mesh wireframe: {status}");
                         }
@@ -384,19 +383,27 @@ impl ApplicationHandler for App {
                                 contents: cast_slice(&mesh.indices),
                                 usage: BufferUsages::INDEX,
                             });
-                            let wireframe_indices = mesh.wireframe_indices();
-                            let wireframe_index_buffer = state.device.create_buffer_init(&BufferInitDescriptor {
-                                label: None,
-                                contents: cast_slice(&wireframe_indices),
-                                usage: BufferUsages::INDEX,
-                            });
+                            let (wireframe_index_buffer, wireframe_index_count) =
+                                if state.wireframe_enabled {
+                                    let wireframe_indices = mesh.wireframe_indices();
+                                    let count = wireframe_indices.len() as u32;
+                                    (
+                                        create_wireframe_index_buffer(
+                                            &state.device,
+                                            &wireframe_indices,
+                                        ),
+                                        count,
+                                    )
+                                } else {
+                                    (None, 0)
+                                };
                             state.chunk_buffers.push((
                                 pos,
                                 vertex_buffer,
                                 index_buffer,
                                 wireframe_index_buffer,
                                 mesh.indices.len() as u32,
-                                wireframe_indices.len() as u32,
+                                wireframe_index_count,
                             ));
                         }
                     }
@@ -540,6 +547,40 @@ fn block_name(block: Voxel) -> &'static str {
     }
 }
 
+fn set_wireframe_enabled(state: &mut RenderState, enabled: bool) {
+    state.wireframe_enabled = enabled;
+    let world = &state.world;
+    let device = &state.device;
+
+    for (pos, _, _, wireframe_buffer, _, wireframe_index_count) in &mut state.chunk_buffers {
+        if enabled {
+            let Some(mesh) = world.meshes.get(pos) else {
+                *wireframe_buffer = None;
+                *wireframe_index_count = 0;
+                continue;
+            };
+            let indices = mesh.wireframe_indices();
+            *wireframe_index_count = indices.len() as u32;
+            *wireframe_buffer = create_wireframe_index_buffer(device, &indices);
+        } else {
+            *wireframe_buffer = None;
+            *wireframe_index_count = 0;
+        }
+    }
+}
+
+fn create_wireframe_index_buffer(device: &wgpu::Device, indices: &[u32]) -> Option<Buffer> {
+    if indices.is_empty() {
+        return None;
+    }
+
+    Some(device.create_buffer_init(&BufferInitDescriptor {
+        label: None,
+        contents: cast_slice(indices),
+        usage: BufferUsages::INDEX,
+    }))
+}
+
 fn block_outline_vertices(position: IVec3) -> [Vertex; 8] {
     let center = position.as_vec3();
     let corners = [
@@ -557,5 +598,7 @@ fn block_outline_vertices(position: IVec3) -> [Vertex; 8] {
         pos: (center + corner).to_array(),
         color: [1.0, 1.0, 0.0],
         normal: [0.0, 1.0, 0.0],
+        ao: [1.0; 4],
+        uv: [0.0; 2],
     })
 }

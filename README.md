@@ -35,9 +35,9 @@ This project focuses on developing an understanding of:
 - Greedy meshing ✓
 - F3 wireframe overlay for inspecting merged faces ✓
 - Frustum culling ✓
-- Basic Directional Lighting ✓
+- Warm directional sunlight and hemisphere ambient lighting ✓
 - Instanced rendering
-- Ambient Occlusion
+- Wide-radius ambient occlusion that darkens block colors without textures ✓
 
 ### Performance
 - Multithreaded chunk generation
@@ -46,6 +46,8 @@ This project focuses on developing an understanding of:
 - Player-proximity generation scheduling with remesh coalescing ✓
 - Cached terrain heights shared across vertical chunk sections ✓
 - Greedy meshing uses direct local voxel indexing ✓
+- Terrain generation writes voxels in contiguous memory order ✓
+- Diagnostic wireframe buffers are allocated only while F3 is enabled ✓
 - Further optimisation work
 - Live FPS, frame-time, resident-chunk, generation, and meshing counters ✓
 
@@ -56,3 +58,6 @@ The goal of UVE is not just to create a voxel engine, but to understand the tech
 The current world is saved to `world.uve` in the working directory when the game closes, and loaded again at startup.
 
 Use the number keys 1–3 to select grass, dirt, or stone for right-click placement.
+Hold Left Shift to sprint while walking; in flight mode it still moves downward.
+Ambient occlusion darkens each block’s base color within a three-block Manhattan radius without adding textures. Greedy faces are locally subdivided where AO is present so corner shading does not stretch across large faces.
+Lighting combines warm sunlight with blue sky and warm ground fill; ambient occlusion primarily attenuates the ambient component.

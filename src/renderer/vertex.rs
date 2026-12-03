@@ -11,6 +11,8 @@ pub struct Vertex {
     pub pos: [f32; 3],
     pub color: [f32; 3],
     pub normal: [f32; 3],
+    pub ao: [f32; 4],
+    pub uv: [f32; 2],
 }
 
 pub fn vertex_buffer_layout() -> VertexBufferLayout<'static> {
@@ -33,6 +35,16 @@ pub fn vertex_buffer_layout() -> VertexBufferLayout<'static> {
                 format: VertexFormat::Float32x3,
                 offset: size_of::<[f32; 6]>() as BufferAddress,
                 shader_location: 2,
+            },
+            VertexAttribute {
+                format: VertexFormat::Float32x4,
+                offset: size_of::<[f32; 9]>() as BufferAddress,
+                shader_location: 3,
+            },
+            VertexAttribute {
+                format: VertexFormat::Float32x2,
+                offset: size_of::<[f32; 13]>() as BufferAddress,
+                shader_location: 4,
             },
         ],
     };

@@ -5,6 +5,7 @@ use crate::input::input::MoveKeys;
 use crate::world::world::World;
 
 pub const PLAYER_SPEED: f32 = 6.0;
+pub const PLAYER_SPRINT_SPEED: f32 = 9.0;
 pub const PLAYER_FLY_SPEED: f32 = 15.0;
 pub const PLAYER_SENSITIVITY: f32 = 0.003;
 pub const PLAYER_RENDER_DISTANCE: i32 = 10;
@@ -94,7 +95,12 @@ impl Player {
 
         movement.y = 0.0;
         if movement != Vec3::ZERO {
-            movement = movement.normalize() * PLAYER_SPEED * delta_time;
+            let speed = if keys.lshift_press {
+                PLAYER_SPRINT_SPEED
+            } else {
+                PLAYER_SPEED
+            };
+            movement = movement.normalize() * speed * delta_time;
             self.move_axis(world, 0, movement.x);
             self.move_axis(world, 2, movement.z);
         }
@@ -166,6 +172,7 @@ mod tests {
     use super::*;
     use crate::world::block::BLOCK_STONE;
     use crate::world::chunk::Chunk;
+    use glam::{IVec2, Vec2};
     use std::sync::Arc;
 
     fn camera() -> Camera {
@@ -225,6 +232,33 @@ mod tests {
 
         assert!(player.feet.y > 0.5);
         assert!(!player.on_ground);
+    }
+
+    #[test]
+    fn left_shift_increases_walking_speed() {
+        let mut world = World::new();
+        for x in -2..=2 {
+            for z in -2..=2 {
+                world.set_terrain_column_top(IVec2::new(x, z), 0);
+            }
+        }
+        let start = Vec3::new(0.0, 100.0, 0.0);
+        let mut walk_keys = MoveKeys::new();
+        walk_keys.w_press = true;
+        let mut walk_player = Player::new(start + Vec3::Y * PLAYER_EYE_HEIGHT);
+        walk_player.update(&world, &camera(), &walk_keys, 0.05, false);
+
+        let mut sprint_keys = MoveKeys::new();
+        sprint_keys.w_press = true;
+        sprint_keys.lshift_press = true;
+        let mut sprint_player = Player::new(start + Vec3::Y * PLAYER_EYE_HEIGHT);
+        sprint_player.update(&world, &camera(), &sprint_keys, 0.05, false);
+
+        let walk_delta = walk_player.feet - start;
+        let sprint_delta = sprint_player.feet - start;
+        let walk_distance = Vec2::new(walk_delta.x, walk_delta.z).length();
+        let sprint_distance = Vec2::new(sprint_delta.x, sprint_delta.z).length();
+        assert!(sprint_distance > walk_distance * 1.49);
     }
 
     #[test]

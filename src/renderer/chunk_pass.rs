@@ -39,6 +39,9 @@ pub fn frustum_cull(state: &mut RenderState, render_pass: &mut RenderPass) {
         for (chunk_pos, vertex_buffer, _, wireframe_buffer, _, wireframe_index_count) in
             &state.chunk_buffers
         {
+            let Some(wireframe_buffer) = wireframe_buffer else {
+                continue;
+            };
             if *wireframe_index_count == 0 || !frustum.is_chunk_visible(*chunk_pos) {
                 continue;
             }

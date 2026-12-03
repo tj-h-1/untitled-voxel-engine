@@ -8,7 +8,8 @@ use glam::{IVec2, IVec3};
 use crate::player::PLAYER_RENDER_DISTANCE;
 use crate::world::block::Voxel;
 use crate::world::chunk::{
-    CHUNK_LEN, Chunk, ChunkMesh, TerrainHeights, terrain_heights_for_chunk,
+    AMBIENT_OCCLUSION_RADIUS, CHUNK_LEN, Chunk, ChunkMesh, TerrainHeights,
+    terrain_heights_for_chunk,
 };
 use crate::world::world::World;
 
@@ -190,16 +191,19 @@ impl ChunkStreamer {
             voxel_pos.y.rem_euclid(chunk_len),
             voxel_pos.z.rem_euclid(chunk_len),
         );
-        for (is_boundary, direction) in [
-            (local.x == 0, -IVec3::X),
-            (local.x == chunk_len - 1, IVec3::X),
-            (local.y == 0, -IVec3::Y),
-            (local.y == chunk_len - 1, IVec3::Y),
-            (local.z == 0, -IVec3::Z),
-            (local.z == chunk_len - 1, IVec3::Z),
-        ] {
-            if is_boundary {
-                self.queue_solid_chunk_mesh(world, changed_chunk + direction);
+        let (x_offsets, x_count) = affected_axis_offsets(local.x);
+        let (y_offsets, y_count) = affected_axis_offsets(local.y);
+        let (z_offsets, z_count) = affected_axis_offsets(local.z);
+        for &x in &x_offsets[..x_count] {
+            for &y in &y_offsets[..y_count] {
+                for &z in &z_offsets[..z_count] {
+                    if x != 0 || y != 0 || z != 0 {
+                        self.queue_solid_chunk_mesh(
+                            world,
+                            changed_chunk + IVec3::new(x, y, z),
+                        );
+                    }
+                }
             }
         }
     }
@@ -488,16 +492,30 @@ fn neighbour_snapshot(world: &World, pos: IVec3) -> HashMap<IVec3, Arc<Chunk>> {
         .collect()
 }
 
-fn affected_chunks(pos: IVec3) -> [IVec3; 7] {
-    [
-        pos,
-        pos + IVec3::X,
-        pos - IVec3::X,
-        pos + IVec3::Y,
-        pos - IVec3::Y,
-        pos + IVec3::Z,
-        pos - IVec3::Z,
-    ]
+fn affected_chunks(pos: IVec3) -> [IVec3; 27] {
+    std::array::from_fn(|index| {
+        let x = (index / 9) as i32 - 1;
+        let y = ((index / 3) % 3) as i32 - 1;
+        let z = (index % 3) as i32 - 1;
+        pos + IVec3::new(x, y, z)
+    })
+}
+
+fn affected_axis_offsets(local: i32) -> ([i32; 3], usize) {
+    let mut offsets = [0; 3];
+    let mut count = 1;
+    let chunk_len = CHUNK_LEN as i32;
+
+    if local < AMBIENT_OCCLUSION_RADIUS {
+        offsets[count] = -1;
+        count += 1;
+    }
+    if local >= chunk_len - AMBIENT_OCCLUSION_RADIUS {
+        offsets[count] = 1;
+        count += 1;
+    }
+
+    (offsets, count)
 }
 
 fn prioritize_pending_jobs(pending: &mut VecDeque<PendingJob>, player_chunk: IVec3) {
@@ -649,6 +667,22 @@ mod tests {
         let snapshot = neighbour_snapshot(&world, IVec3::ZERO);
 
         assert!(Arc::ptr_eq(&snapshot[&IVec3::ZERO], &original));
+    }
+
+    #[test]
+    fn affected_chunk_set_includes_diagonals_for_ambient_occlusion() {
+        let affected = affected_chunks(IVec3::ZERO);
+
+        assert_eq!(affected.len(), 27);
+        assert!(affected.contains(&IVec3::new(1, 1, 1)));
+        assert!(affected.contains(&IVec3::new(-1, -1, -1)));
+    }
+
+    #[test]
+    fn ambient_occlusion_edit_invalidation_stops_at_its_sampling_radius() {
+        assert_eq!(affected_axis_offsets(2), ([0, -1, 0], 2));
+        assert_eq!(affected_axis_offsets(3), ([0, 0, 0], 1));
+        assert_eq!(affected_axis_offsets(13), ([0, 1, 0], 2));
     }
 
     #[test]

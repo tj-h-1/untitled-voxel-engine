@@ -64,7 +64,7 @@ pub struct RenderState {
     pub targeted_block: Option<IVec3>,
     pub target_outline_vertex_buffer: Buffer,
     pub target_outline_index_buffer: Buffer,
-    pub chunk_buffers: Vec<(IVec3, Buffer, Buffer, Buffer, u32, u32)>,
+    pub chunk_buffers: Vec<(IVec3, Buffer, Buffer, Option<Buffer>, u32, u32)>,
     pub surface_config: SurfaceConfiguration,
     pub queue: Queue,
     pub device: Device,

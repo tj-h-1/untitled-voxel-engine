@@ -9,9 +9,9 @@ pub fn block_color(block_type: Voxel) -> [f32; 3] {
 
     match block_type {
         BLOCK_AIR => [0.0, 0.0, 1.0],
-        BLOCK_GRASS => [0.074, 0.12, 0.0275],
-        BLOCK_DIRT => [0.074, 0.0353, 0.0275],
-        BLOCK_STONE => [0.1, 0.1, 0.1],
+        BLOCK_GRASS => [0.075, 0.22, 0.025],
+        BLOCK_DIRT => [0.20, 0.085, 0.035],
+        BLOCK_STONE => [0.20, 0.21, 0.24],
         _ => [1.0, 0.0, 1.0],
     }
 }
