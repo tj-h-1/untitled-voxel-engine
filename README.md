@@ -25,6 +25,7 @@ This project focuses on developing an understanding of:
 - Chunk-based voxel worlds ✓
 - Infinite terrain generation ✓
 - Mouse block breaking and placement ✓
+- Grass, dirt, and stone selection for placement (1–3) ✓
 - Walking, jumping, voxel collisions, and F-toggle flight ✓
 - World seed and block edits save on exit and load on startup ✓
 
@@ -41,6 +42,7 @@ This project focuses on developing an understanding of:
 ### Performance
 - Multithreaded chunk generation
 - Asynchronous mesh building
+- Shared chunk snapshots to avoid deep copies in meshing workers ✓
 - Further optimisation work
 - Live FPS, frame-time, resident-chunk, generation, and meshing counters ✓
 
@@ -49,3 +51,5 @@ This project focuses on developing an understanding of:
 The goal of UVE is not just to create a voxel engine, but to understand the technology behind one. Each feature is implemented as a learning exercise, helping build knowledge of graphics programming, engine architecture, and rust development.
 
 The current world is saved to `world.uve` in the working directory when the game closes, and loaded again at startup.
+
+Use the number keys 1–3 to select grass, dirt, or stone for right-click placement.

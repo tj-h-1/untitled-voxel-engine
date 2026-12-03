@@ -90,13 +90,14 @@ mod tests {
     use super::*;
     use crate::world::block::BLOCK_STONE;
     use crate::world::chunk::Chunk;
+    use std::sync::Arc;
 
     #[test]
     fn raycast_returns_hit_and_previous_empty_voxel() {
         let mut world = World::new();
         let mut chunk = Chunk::new(IVec3::ZERO);
         chunk.set_voxel(IVec3::new(3, 0, 0), BLOCK_STONE);
-        world.chunks.insert(IVec3::ZERO, chunk);
+        world.chunks.insert(IVec3::ZERO, Arc::new(chunk));
 
         let hit = raycast(&world, Vec3::ZERO, Vec3::X, 6.0).unwrap();
 
@@ -109,7 +110,7 @@ mod tests {
         let mut world = World::new();
         let mut chunk = Chunk::new(IVec3::ZERO);
         chunk.set_voxel(IVec3::new(3, 0, 0), BLOCK_STONE);
-        world.chunks.insert(IVec3::ZERO, chunk);
+        world.chunks.insert(IVec3::ZERO, Arc::new(chunk));
 
         assert!(raycast(&world, Vec3::ZERO, Vec3::X, 2.4).is_none());
     }
@@ -119,7 +120,7 @@ mod tests {
         let mut world = World::new();
         let mut chunk = Chunk::new(IVec3::new(-1, 0, 0));
         chunk.set_voxel(IVec3::new(15, 0, 0), BLOCK_STONE);
-        world.chunks.insert(chunk.coords, chunk);
+        world.chunks.insert(chunk.coords, Arc::new(chunk));
 
         let hit = raycast(&world, Vec3::new(1.0, 0.0, 0.0), -Vec3::X, 4.0).unwrap();
 

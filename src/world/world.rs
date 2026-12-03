@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 use glam::{IVec2, IVec3};
 use rand::RngExt;
@@ -16,7 +17,7 @@ const SAVE_ENTRY_LEN: usize = 13;
 
 pub struct World {
 
-    pub chunks: HashMap<IVec3, Chunk>,
+    pub chunks: HashMap<IVec3, Arc<Chunk>>,
     pub meshes: HashMap<IVec3, ChunkMesh>,
     pub seed: u32,
     terrain_column_tops: HashMap<IVec2, i32>,
@@ -179,7 +180,7 @@ impl World {
             return false;
         }
 
-        chunk.set_voxel(local_coords, voxel);
+        Arc::make_mut(chunk).set_voxel(local_coords, voxel);
         self.edited_voxels
             .entry(chunk_coords)
             .or_default()
@@ -235,7 +236,10 @@ mod tests {
     #[test]
     fn voxel_edits_use_euclidean_chunk_coordinates_and_update_solid_state() {
         let mut world = World::new();
-        world.chunks.insert(IVec3::new(-1, 0, 0), Chunk::new(IVec3::new(-1, 0, 0)));
+        world.chunks.insert(
+            IVec3::new(-1, 0, 0),
+            Arc::new(Chunk::new(IVec3::new(-1, 0, 0))),
+        );
 
         assert!(world.set_voxel(IVec3::new(-1, 0, 0), BLOCK_STONE));
         assert_eq!(world.voxel_at(IVec3::new(-1, 0, 0)), Some(BLOCK_STONE));
@@ -244,6 +248,23 @@ mod tests {
         assert!(world.set_voxel(IVec3::new(-1, 0, 0), BLOCK_AIR));
         assert!(!world.chunks[&IVec3::new(-1, 0, 0)].has_solid);
         assert_eq!(world.voxel_at(IVec3::new(-1, 0, 0)), Some(BLOCK_AIR));
+    }
+
+    #[test]
+    fn voxel_edits_do_not_mutate_shared_worker_snapshots() {
+        let mut world = World::new();
+        let chunk = Arc::new(Chunk::new(IVec3::ZERO));
+        let worker_snapshot = Arc::clone(&chunk);
+        world.chunks.insert(IVec3::ZERO, chunk);
+
+        assert!(world.set_voxel(IVec3::ZERO, BLOCK_STONE));
+
+        assert_eq!(worker_snapshot.get_voxel(IVec3::ZERO), Some(BLOCK_AIR));
+        assert_eq!(world.voxel_at(IVec3::ZERO), Some(BLOCK_STONE));
+        assert!(!Arc::ptr_eq(
+            world.chunks.get(&IVec3::ZERO).unwrap(),
+            &worker_snapshot
+        ));
     }
 
     #[test]
@@ -263,7 +284,7 @@ mod tests {
         let chunk_coords = IVec3::new(-1, 2, 0);
         let mut chunk = Chunk::new(chunk_coords);
         chunk.set_voxel(IVec3::new(15, 3, 4), BLOCK_STONE);
-        world.chunks.insert(chunk_coords, chunk);
+        world.chunks.insert(chunk_coords, Arc::new(chunk));
         assert!(world.set_voxel(IVec3::new(-1, 35, 4), BLOCK_AIR));
 
         world.save(&path).unwrap();

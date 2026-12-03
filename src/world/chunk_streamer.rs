@@ -29,8 +29,8 @@ struct WorkerTask {
     revision: u64,
     kind: ResultKind,
     seed: u32,
-    chunk: Option<Chunk>,
-    neighbours: HashMap<IVec3, Chunk>,
+    chunk: Option<Arc<Chunk>>,
+    neighbours: HashMap<IVec3, Arc<Chunk>>,
     voxel_overrides: Vec<(IVec3, Voxel)>,
 }
 
@@ -38,7 +38,7 @@ struct WorkerResult {
     pos: IVec3,
     revision: u64,
     kind: ResultKind,
-    chunk: Option<Chunk>,
+    chunk: Option<Arc<Chunk>>,
     mesh: Option<ChunkMesh>,
 }
 
@@ -70,8 +70,10 @@ impl WorkerPool {
                     };
 
                     let generated = matches!(task.kind, ResultKind::Generated);
-                    let mut chunk = task.chunk.unwrap_or_else(|| Chunk::new(task.pos));
+                    let mut chunk =
+                        task.chunk.unwrap_or_else(|| Arc::new(Chunk::new(task.pos)));
                     if generated {
+                        let chunk = Arc::make_mut(&mut chunk);
                         chunk.generate_terrain(task.seed);
                         for (local_coords, voxel) in &task.voxel_overrides {
                             chunk.set_voxel(*local_coords, *voxel);
@@ -80,7 +82,7 @@ impl WorkerPool {
 
                     let mesh = if chunk.has_solid {
                         let mut chunks = task.neighbours;
-                        chunks.insert(task.pos, chunk.clone());
+                        chunks.insert(task.pos, Arc::clone(&chunk));
                         let mut mesh = ChunkMesh::new();
                         mesh.build_mesh(&chunk, &chunks);
                         Some(mesh)
@@ -258,12 +260,13 @@ impl ChunkStreamer {
             })
             .copied()
             .collect();
-        missing.sort_unstable_by_key(|pos| distance_squared(*pos, player_chunk));
+        missing.sort_unstable_by_key(|pos| generation_priority(*pos, player_chunk));
 
         for pos in missing {
             self.queued_generations.insert(pos);
             self.pending.push_back(PendingJob::Generate(pos));
         }
+        prioritize_pending_jobs(&mut self.pending, player_chunk);
     }
 
     fn collect_results(&mut self, world: &mut World, changed: &mut Vec<IVec3>) {
@@ -422,7 +425,7 @@ impl PendingJob {
     }
 }
 
-fn neighbour_snapshot(world: &World, pos: IVec3) -> HashMap<IVec3, Chunk> {
+fn neighbour_snapshot(world: &World, pos: IVec3) -> HashMap<IVec3, Arc<Chunk>> {
     affected_chunks(pos)
         .into_iter()
         .filter_map(|neighbour| {
@@ -447,11 +450,28 @@ fn affected_chunks(pos: IVec3) -> [IVec3; 7] {
     ]
 }
 
-fn distance_squared(left: IVec3, right: IVec3) -> i64 {
-    let x = i64::from(left.x) - i64::from(right.x);
-    let y = i64::from(left.y) - i64::from(right.y);
-    let z = i64::from(left.z) - i64::from(right.z);
-    x * x + y * y + z * z
+fn prioritize_pending_jobs(pending: &mut VecDeque<PendingJob>, player_chunk: IVec3) {
+    let mut mesh_jobs = VecDeque::new();
+    let mut generation_jobs = Vec::new();
+    for job in pending.drain(..) {
+        match job {
+            PendingJob::Generate(_) => generation_jobs.push(job),
+            PendingJob::Mesh(_, _) => mesh_jobs.push_back(job),
+        }
+    }
+
+    generation_jobs.sort_unstable_by_key(|job| generation_priority(job.pos(), player_chunk));
+    pending.extend(mesh_jobs);
+    pending.extend(generation_jobs);
+}
+
+fn generation_priority(pos: IVec3, player_chunk: IVec3) -> (i128, i64, i32) {
+    let dx = i128::from(pos.x) - i128::from(player_chunk.x);
+    let dz = i128::from(pos.z) - i128::from(player_chunk.z);
+    let horizontal_distance = dx * dx + dz * dz;
+    let vertical_distance = (i64::from(pos.y) - i64::from(player_chunk.y)).abs();
+
+    (horizontal_distance, vertical_distance, pos.y)
 }
 
 fn horizontal_region(player_chunk: IVec3) -> HashSet<IVec2> {
@@ -508,6 +528,7 @@ fn desired_region(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn desired_region_uses_horizontal_radius_and_skips_empty_upper_sections() {
@@ -562,5 +583,49 @@ mod tests {
         assert_eq!(desired.len(), 317 * 9);
         assert!(desired.contains(&IVec3::new(0, 2, 0)));
         assert!(!desired.contains(&IVec3::new(0, 3, 0)));
+    }
+
+    #[test]
+    fn neighbour_snapshots_share_chunk_allocations() {
+        let mut world = World::new();
+        let chunk = Arc::new(Chunk::new(IVec3::ZERO));
+        let original = Arc::clone(&chunk);
+        world.chunks.insert(IVec3::ZERO, chunk);
+
+        let snapshot = neighbour_snapshot(&world, IVec3::ZERO);
+
+        assert!(Arc::ptr_eq(&snapshot[&IVec3::ZERO], &original));
+    }
+
+    #[test]
+    fn pending_generation_is_prioritized_near_the_current_player_column() {
+        let player_chunk = IVec3::new(0, 4, 0);
+        let mut pending = VecDeque::from([
+            PendingJob::Generate(IVec3::new(10, 4, 0)),
+            PendingJob::Generate(IVec3::new(1, 4, 0)),
+            PendingJob::Generate(IVec3::new(0, 3, 0)),
+            PendingJob::Mesh(IVec3::new(10, 4, 0), 1),
+            PendingJob::Generate(player_chunk),
+        ]);
+
+        prioritize_pending_jobs(&mut pending, player_chunk);
+
+        assert!(matches!(pending.pop_front(), Some(PendingJob::Mesh(_, _))));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(PendingJob::Generate(pos)) if pos == player_chunk
+        ));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(PendingJob::Generate(pos)) if pos == IVec3::new(0, 3, 0)
+        ));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(PendingJob::Generate(pos)) if pos == IVec3::new(1, 4, 0)
+        ));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(PendingJob::Generate(pos)) if pos == IVec3::new(10, 4, 0)
+        ));
     }
 }

@@ -29,7 +29,7 @@ use crate::renderer::pipeline::{create_pipeline, create_wireframe_pipeline};
 use crate::world::chunk::{CHUNK_LEN, terrain_height_at};
 use crate::world::chunk_streamer::ChunkStreamer;
 use crate::world::world::World;
-use crate::world::block::{BLOCK_AIR, BLOCK_GRASS};
+use crate::world::block::{BLOCK_AIR, BLOCK_DIRT, BLOCK_GRASS, BLOCK_STONE, Voxel};
 use crate::world::raycast::raycast;
 use crate::renderer::vertex::Vertex;
 use crate::renderer::renderer::App;
@@ -128,6 +128,7 @@ impl ApplicationHandler for App {
             chunk_buffers: Vec::new(),
             camera,
             player,
+            selected_block: BLOCK_GRASS,
             flight_mode: false,
             flight_key_down: false,
             camera_uniform,
@@ -213,6 +214,15 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(KeyCode::KeyD) => state.move_keys.d_press = pressed,
                     PhysicalKey::Code(KeyCode::Space) => state.move_keys.space_press = pressed,
                     PhysicalKey::Code(KeyCode::ShiftLeft) => state.move_keys.lshift_press = pressed,
+                    PhysicalKey::Code(KeyCode::Digit1) if pressed => {
+                        select_block(state, BLOCK_GRASS);
+                    }
+                    PhysicalKey::Code(KeyCode::Digit2) if pressed => {
+                        select_block(state, BLOCK_DIRT);
+                    }
+                    PhysicalKey::Code(KeyCode::Digit3) if pressed => {
+                        select_block(state, BLOCK_STONE);
+                    }
                     PhysicalKey::Code(KeyCode::KeyF) => {
                         if pressed && !state.flight_key_down {
                             state.flight_mode = !state.flight_mode;
@@ -273,8 +283,9 @@ impl ApplicationHandler for App {
                         state.chunk_streamer.take_completed_counts();
                     let wireframe_status = if state.wireframe_enabled { "ON" } else { "OFF" };
                     let flight_status = if state.flight_mode { "ON" } else { "OFF" };
+                    let selected_block = block_name(state.selected_block);
                     state.window.set_title(&format!(
-                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {} | Wireframe: {wireframe_status} | Flight: {flight_status}",
+                        "Untitled Voxel Engine - FPS: {average_fps:.2} | Frame: {average_frame_time_ms:.2} ms | Chunks: {} | Generated: {} | Meshed: {} | Block: {selected_block} | Wireframe: {wireframe_status} | Flight: {flight_status}",
                         state.world.chunks.len(),
                         generated_chunks,
                         meshed_chunks
@@ -496,7 +507,7 @@ fn edit_target_block(state: &mut RenderState, place_block: bool) {
             return;
         }
 
-        (position, BLOCK_GRASS)
+        (position, state.selected_block)
     } else {
         (hit.block, BLOCK_AIR)
     };
@@ -510,6 +521,22 @@ fn save_world(state: &RenderState) {
     match state.world.save(WORLD_SAVE_PATH) {
         Ok(()) => println!("Saved world to {WORLD_SAVE_PATH}"),
         Err(error) => eprintln!("Failed to save {WORLD_SAVE_PATH}: {error}"),
+    }
+}
+
+fn select_block(state: &mut RenderState, block: Voxel) {
+    if state.selected_block != block {
+        state.selected_block = block;
+        println!("Selected block: {}", block_name(block));
+    }
+}
+
+fn block_name(block: Voxel) -> &'static str {
+    match block {
+        BLOCK_GRASS => "Grass",
+        BLOCK_DIRT => "Dirt",
+        BLOCK_STONE => "Stone",
+        _ => "Unknown",
     }
 }
 

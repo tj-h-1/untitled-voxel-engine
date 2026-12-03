@@ -166,6 +166,7 @@ mod tests {
     use super::*;
     use crate::world::block::BLOCK_STONE;
     use crate::world::chunk::Chunk;
+    use std::sync::Arc;
 
     fn camera() -> Camera {
         Camera {
@@ -180,7 +181,7 @@ mod tests {
         let mut world = World::new();
         let mut chunk = Chunk::new(IVec3::ZERO);
         chunk.set_voxel(IVec3::ZERO, BLOCK_STONE);
-        world.chunks.insert(IVec3::ZERO, chunk);
+        world.chunks.insert(IVec3::ZERO, Arc::new(chunk));
         let mut player = Player::new(Vec3::new(0.0, 3.0, 0.0));
 
         for _ in 0..120 {
@@ -198,7 +199,7 @@ mod tests {
         chunk.set_voxel(IVec3::new(0, 0, 0), BLOCK_STONE);
         chunk.set_voxel(IVec3::new(1, 1, 0), BLOCK_STONE);
         chunk.set_voxel(IVec3::new(1, 2, 0), BLOCK_STONE);
-        world.chunks.insert(IVec3::ZERO, chunk);
+        world.chunks.insert(IVec3::ZERO, Arc::new(chunk));
         let mut player = Player::new(Vec3::new(0.0, 2.12, 0.0));
         player.feet.y = 0.5;
         let mut keys = MoveKeys::new();
@@ -214,7 +215,7 @@ mod tests {
         let mut world = World::new();
         let mut chunk = Chunk::new(IVec3::ZERO);
         chunk.set_voxel(IVec3::ZERO, BLOCK_STONE);
-        world.chunks.insert(IVec3::ZERO, chunk);
+        world.chunks.insert(IVec3::ZERO, Arc::new(chunk));
         let mut player = Player::new(Vec3::new(0.0, 0.5 + PLAYER_EYE_HEIGHT, 0.0));
         player.on_ground = true;
         let mut keys = MoveKeys::new();

@@ -4,6 +4,7 @@ use noise::Perlin;
 use noise::NoiseFn;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::renderer::vertex::Vertex;
 use crate::world::block::Voxel;
@@ -164,7 +165,7 @@ impl ChunkMesh {
 
     
 
-    pub fn build_mesh(&mut self, chunk: &Chunk, chunks: &HashMap<IVec3, Chunk>) {
+    pub fn build_mesh(&mut self, chunk: &Chunk, chunks: &HashMap<IVec3, Arc<Chunk>>) {
         let faces = [
             (IVec3::X, 1, 2),
             (-IVec3::X, 2, 1),
@@ -303,7 +304,11 @@ fn unit_axis(axis: usize) -> IVec3 {
 }
 
     // check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
-    pub fn get_voxel_global(chunks: &HashMap<IVec3, Chunk>, chunk_coords: IVec3, local_coords: IVec3) -> Voxel {
+    pub fn get_voxel_global(
+        chunks: &HashMap<IVec3, Arc<Chunk>>,
+        chunk_coords: IVec3,
+        local_coords: IVec3,
+    ) -> Voxel {
         let mut target_chunk_coords: IVec3 = chunk_coords;
         let mut target_local_coords: IVec3 = local_coords;
 
@@ -360,8 +365,8 @@ mod tests {
         right.set_voxel(IVec3::new(0, 1, 1), BLOCK_STONE);
 
         let mut chunks = HashMap::new();
-        chunks.insert(left.coords, left.clone());
-        chunks.insert(right.coords, right);
+        chunks.insert(left.coords, Arc::new(left.clone()));
+        chunks.insert(right.coords, Arc::new(right));
 
         let mut mesh = ChunkMesh::new();
         mesh.build_mesh(&left, &chunks);
@@ -378,7 +383,7 @@ mod tests {
         chunk.has_solid = true;
 
         let mut chunks = HashMap::new();
-        chunks.insert(chunk.coords, chunk.clone());
+        chunks.insert(chunk.coords, Arc::new(chunk.clone()));
 
         let mut mesh = ChunkMesh::new();
         mesh.build_mesh(&chunk, &chunks);
