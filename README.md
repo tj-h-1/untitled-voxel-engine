@@ -43,6 +43,9 @@ This project focuses on developing an understanding of:
 - Multithreaded chunk generation
 - Asynchronous mesh building
 - Shared chunk snapshots to avoid deep copies in meshing workers ✓
+- Player-proximity generation scheduling with remesh coalescing ✓
+- Cached terrain heights shared across vertical chunk sections ✓
+- Greedy meshing uses direct local voxel indexing ✓
 - Further optimisation work
 - Live FPS, frame-time, resident-chunk, generation, and meshing counters ✓
 

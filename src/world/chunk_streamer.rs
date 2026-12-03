@@ -7,7 +7,9 @@ use glam::{IVec2, IVec3};
 
 use crate::player::PLAYER_RENDER_DISTANCE;
 use crate::world::block::Voxel;
-use crate::world::chunk::{CHUNK_LEN, Chunk, ChunkMesh, max_terrain_chunk_y};
+use crate::world::chunk::{
+    CHUNK_LEN, Chunk, ChunkMesh, TerrainHeights, terrain_heights_for_chunk,
+};
 use crate::world::world::World;
 
 const MAX_WORKERS: usize = 4;
@@ -15,7 +17,7 @@ const MAX_WORKERS: usize = 4;
 #[derive(Clone, Copy)]
 enum PendingJob {
     Generate(IVec3),
-    Mesh(IVec3, u64),
+    Mesh(IVec3, u64, bool),
 }
 
 #[derive(Clone, Copy)]
@@ -28,10 +30,10 @@ struct WorkerTask {
     pos: IVec3,
     revision: u64,
     kind: ResultKind,
-    seed: u32,
     chunk: Option<Arc<Chunk>>,
     neighbours: HashMap<IVec3, Arc<Chunk>>,
     voxel_overrides: Vec<(IVec3, Voxel)>,
+    terrain_heights: Arc<TerrainHeights>,
 }
 
 struct WorkerResult {
@@ -74,7 +76,7 @@ impl WorkerPool {
                         task.chunk.unwrap_or_else(|| Arc::new(Chunk::new(task.pos)));
                     if generated {
                         let chunk = Arc::make_mut(&mut chunk);
-                        chunk.generate_terrain(task.seed);
+                        chunk.generate_terrain_with_heights(&task.terrain_heights);
                         for (local_coords, voxel) in &task.voxel_overrides {
                             chunk.set_voxel(*local_coords, *voxel);
                         }
@@ -134,9 +136,11 @@ pub struct ChunkStreamer {
     player_chunk: Option<IVec3>,
     desired: HashSet<IVec3>,
     terrain_columns: HashMap<IVec2, i32>,
+    terrain_heights: HashMap<IVec2, Arc<TerrainHeights>>,
     pending: VecDeque<PendingJob>,
     queued_generations: HashSet<IVec3>,
     generating: HashSet<IVec3>,
+    queued_mesh_jobs: HashMap<IVec3, (u64, bool)>,
     latest_mesh_revision: HashMap<IVec3, u64>,
     next_revision: u64,
     in_flight: usize,
@@ -156,9 +160,11 @@ impl ChunkStreamer {
             player_chunk: None,
             desired: HashSet::new(),
             terrain_columns: HashMap::new(),
+            terrain_heights: HashMap::new(),
             pending: VecDeque::new(),
             queued_generations: HashSet::new(),
             generating: HashSet::new(),
+            queued_mesh_jobs: HashMap::new(),
             latest_mesh_revision: HashMap::new(),
             next_revision: 0,
             in_flight: 0,
@@ -222,11 +228,25 @@ impl ChunkStreamer {
         let columns = horizontal_region(player_chunk);
         self.terrain_columns
             .retain(|column, _| columns.contains(column));
+        self.terrain_heights
+            .retain(|column, _| columns.contains(column));
         for column in &columns {
-            let top_y = *self
-                .terrain_columns
-                .entry(*column)
-                .or_insert_with(|| max_terrain_chunk_y(column.x, column.y, world.seed));
+            if !self.terrain_heights.contains_key(column) {
+                let heights = Arc::new(terrain_heights_for_chunk(
+                    column.x,
+                    column.y,
+                    world.seed,
+                ));
+                let top_y = heights
+                    .iter()
+                    .copied()
+                    .max()
+                    .unwrap()
+                    .div_euclid(CHUNK_LEN as i32);
+                self.terrain_heights.insert(*column, heights);
+                self.terrain_columns.insert(*column, top_y);
+            }
+            let top_y = self.terrain_columns[column];
             world.set_terrain_column_top(*column, top_y);
         }
         world.retain_terrain_columns(&columns);
@@ -249,8 +269,10 @@ impl ChunkStreamer {
             .retain(|pos| self.desired.contains(pos));
         self.latest_mesh_revision
             .retain(|pos, _| self.desired.contains(pos));
+        self.queued_mesh_jobs
+            .retain(|pos, _| self.desired.contains(pos));
 
-        let mut missing: Vec<IVec3> = self
+        let missing: Vec<IVec3> = self
             .desired
             .iter()
             .filter(|pos| {
@@ -260,8 +282,6 @@ impl ChunkStreamer {
             })
             .copied()
             .collect();
-        missing.sort_unstable_by_key(|pos| generation_priority(*pos, player_chunk));
-
         for pos in missing {
             self.queued_generations.insert(pos);
             self.pending.push_back(PendingJob::Generate(pos));
@@ -333,6 +353,12 @@ impl ChunkStreamer {
             let Some(job) = self.next_valid_job(world) else {
                 break;
             };
+            let column = IVec2::new(job.pos().x, job.pos().z);
+            let terrain_heights = Arc::clone(
+                self.terrain_heights
+                    .get(&column)
+                    .expect("desired chunks have cached terrain heights"),
+            );
             let task = match job {
                 PendingJob::Generate(pos) => {
                     self.generating.insert(pos);
@@ -340,13 +366,13 @@ impl ChunkStreamer {
                         pos,
                         revision: 0,
                         kind: ResultKind::Generated,
-                        seed: world.seed,
                         chunk: None,
                         neighbours: neighbour_snapshot(world, pos),
                         voxel_overrides: world.voxel_overrides_for_chunk(pos),
+                        terrain_heights,
                     }
                 }
-                PendingJob::Mesh(pos, revision) => {
+                PendingJob::Mesh(pos, revision, _) => {
                     let Some(chunk) = world.chunks.get(&pos).cloned() else {
                         continue;
                     };
@@ -354,10 +380,10 @@ impl ChunkStreamer {
                         pos,
                         revision,
                         kind: ResultKind::Meshed,
-                        seed: world.seed,
                         chunk: Some(chunk),
                         neighbours: neighbour_snapshot(world, pos),
                         voxel_overrides: Vec::new(),
+                        terrain_heights,
                     }
                 }
             };
@@ -373,7 +399,11 @@ impl ChunkStreamer {
     fn next_valid_job(&mut self, world: &World) -> Option<PendingJob> {
         while let Some(job) = self.pending.pop_front() {
             match job {
-                PendingJob::Mesh(pos, revision) => {
+                PendingJob::Mesh(pos, revision, _) => {
+                    if self.queued_mesh_jobs.get(&pos).map(|queued| queued.0) != Some(revision) {
+                        continue;
+                    }
+                    self.queued_mesh_jobs.remove(&pos);
                     if self.desired.contains(&pos)
                         && self.latest_mesh_revision.get(&pos) == Some(&revision)
                         && world.chunks.contains_key(&pos)
@@ -396,15 +426,35 @@ impl ChunkStreamer {
     }
 
     fn queue_mesh(&mut self, pos: IVec3) {
+        self.enqueue_mesh(pos, false);
+    }
+
+    fn queue_urgent_mesh(&mut self, pos: IVec3) {
+        self.enqueue_mesh(pos, true);
+    }
+
+    fn enqueue_mesh(&mut self, pos: IVec3, urgent: bool) {
+        if let Some((_, queued_urgent)) = self.queued_mesh_jobs.get(&pos) {
+            if *queued_urgent || !urgent {
+                return;
+            }
+        }
+
         self.next_revision = self.next_revision.wrapping_add(1);
         self.latest_mesh_revision.insert(pos, self.next_revision);
-        self.pending
-            .push_front(PendingJob::Mesh(pos, self.next_revision));
+        self.queued_mesh_jobs
+            .insert(pos, (self.next_revision, urgent));
+        let job = PendingJob::Mesh(pos, self.next_revision, urgent);
+        if urgent {
+            self.pending.push_front(job);
+        } else {
+            self.pending.push_back(job);
+        }
     }
 
     fn queue_edited_chunk_mesh(&mut self, world: &World, pos: IVec3) {
         if self.desired.contains(&pos) && world.chunks.contains_key(&pos) {
-            self.queue_mesh(pos);
+            self.queue_urgent_mesh(pos);
         }
     }
 
@@ -412,7 +462,7 @@ impl ChunkStreamer {
         if self.desired.contains(&pos)
             && world.chunks.get(&pos).is_some_and(|chunk| chunk.has_solid)
         {
-            self.queue_mesh(pos);
+            self.queue_urgent_mesh(pos);
         }
     }
 }
@@ -420,7 +470,7 @@ impl ChunkStreamer {
 impl PendingJob {
     fn pos(self) -> IVec3 {
         match self {
-            Self::Generate(pos) | Self::Mesh(pos, _) => pos,
+            Self::Generate(pos) | Self::Mesh(pos, _, _) => pos,
         }
     }
 }
@@ -451,18 +501,22 @@ fn affected_chunks(pos: IVec3) -> [IVec3; 7] {
 }
 
 fn prioritize_pending_jobs(pending: &mut VecDeque<PendingJob>, player_chunk: IVec3) {
-    let mut mesh_jobs = VecDeque::new();
+    let mut urgent_mesh_jobs = VecDeque::new();
     let mut generation_jobs = Vec::new();
+    let mut mesh_jobs = Vec::new();
     for job in pending.drain(..) {
         match job {
             PendingJob::Generate(_) => generation_jobs.push(job),
-            PendingJob::Mesh(_, _) => mesh_jobs.push_back(job),
+            PendingJob::Mesh(_, _, true) => urgent_mesh_jobs.push_back(job),
+            PendingJob::Mesh(_, _, false) => mesh_jobs.push(job),
         }
     }
 
     generation_jobs.sort_unstable_by_key(|job| generation_priority(job.pos(), player_chunk));
-    pending.extend(mesh_jobs);
+    mesh_jobs.sort_unstable_by_key(|job| generation_priority(job.pos(), player_chunk));
+    pending.extend(urgent_mesh_jobs);
     pending.extend(generation_jobs);
+    pending.extend(mesh_jobs);
 }
 
 fn generation_priority(pos: IVec3, player_chunk: IVec3) -> (i128, i64, i32) {
@@ -604,13 +658,17 @@ mod tests {
             PendingJob::Generate(IVec3::new(10, 4, 0)),
             PendingJob::Generate(IVec3::new(1, 4, 0)),
             PendingJob::Generate(IVec3::new(0, 3, 0)),
-            PendingJob::Mesh(IVec3::new(10, 4, 0), 1),
+            PendingJob::Mesh(IVec3::new(10, 4, 0), 1, false),
+            PendingJob::Mesh(IVec3::new(10, 4, 0), 2, true),
             PendingJob::Generate(player_chunk),
         ]);
 
         prioritize_pending_jobs(&mut pending, player_chunk);
 
-        assert!(matches!(pending.pop_front(), Some(PendingJob::Mesh(_, _))));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(PendingJob::Mesh(_, _, true))
+        ));
         assert!(matches!(
             pending.pop_front(),
             Some(PendingJob::Generate(pos)) if pos == player_chunk
@@ -626,6 +684,10 @@ mod tests {
         assert!(matches!(
             pending.pop_front(),
             Some(PendingJob::Generate(pos)) if pos == IVec3::new(10, 4, 0)
+        ));
+        assert!(matches!(
+            pending.pop_front(),
+            Some(PendingJob::Mesh(_, _, false))
         ));
     }
 }

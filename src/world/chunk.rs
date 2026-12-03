@@ -15,6 +15,7 @@ use crate::world::block::BLOCK_STONE;
 use crate::world::block::block_color;
 
 pub const CHUNK_LEN: usize = 16;
+pub type TerrainHeights = [i32; CHUNK_LEN * CHUNK_LEN];
 const CHUNK_SIZE: usize = CHUNK_LEN * CHUNK_LEN * CHUNK_LEN;
 const TERRAIN_BASE_HEIGHT: i32 = 64;
 const LARGE_HILL_AMPLITUDE: i32 = 48;
@@ -89,13 +90,14 @@ impl Chunk {
 
     // terrain generation function that fills the chunk with voxels based on a perlin noise function
     pub fn generate_terrain(&mut self, seed: u32) -> bool {
-        // randomly generate terrain using perlin noise and seed
-        let perlin: Perlin = Perlin::new(seed);
+        let heights = terrain_heights_for_chunk(self.coords.x, self.coords.z, seed);
+        self.generate_terrain_with_heights(&heights)
+    }
+
+    pub fn generate_terrain_with_heights(&mut self, heights: &TerrainHeights) -> bool {
         for x in 0..CHUNK_LEN {
             for z in 0..CHUNK_LEN {
-                let world_x: f64 = (self.coords.x as f64 * CHUNK_LEN as f64) + x as f64;
-                let world_z: f64 = (self.coords.z as f64 * CHUNK_LEN as f64) + z as f64;
-                let height = terrain_height(&perlin, world_x, world_z);
+                let height = heights[x * CHUNK_LEN + z];
 
                 for y in 0..CHUNK_LEN {
                     let world_y: i32 = (self.coords.y * CHUNK_LEN as i32) + y as i32;
@@ -120,18 +122,30 @@ impl Chunk {
 }
 
 pub fn max_terrain_chunk_y(chunk_x: i32, chunk_z: i32, seed: u32) -> i32 {
-    let perlin = Perlin::new(seed);
-    let mut max_height = i32::MIN;
+    terrain_heights_for_chunk(chunk_x, chunk_z, seed)
+        .iter()
+        .copied()
+        .max()
+        .unwrap()
+        .div_euclid(CHUNK_LEN as i32)
+}
 
+pub fn terrain_heights_for_chunk(
+    chunk_x: i32,
+    chunk_z: i32,
+    seed: u32,
+) -> TerrainHeights {
+    let perlin = Perlin::new(seed);
+    let mut heights = [0; CHUNK_LEN * CHUNK_LEN];
     for x in 0..CHUNK_LEN {
         for z in 0..CHUNK_LEN {
             let world_x = (chunk_x as f64 * CHUNK_LEN as f64) + x as f64;
             let world_z = (chunk_z as f64 * CHUNK_LEN as f64) + z as f64;
-            max_height = max_height.max(terrain_height(&perlin, world_x, world_z));
+            heights[x * CHUNK_LEN + z] = terrain_height(&perlin, world_x, world_z);
         }
     }
 
-    max_height.div_euclid(CHUNK_LEN as i32)
+    heights
 }
 
 pub fn terrain_height_at(world_x: i32, world_z: i32, seed: u32) -> i32 {
@@ -177,9 +191,17 @@ impl ChunkMesh {
 
         for (normal, u_axis, v_axis) in faces {
             let axis = 3 - u_axis - v_axis;
+            let stride = [CHUNK_LEN * CHUNK_LEN, CHUNK_LEN, 1][axis];
+            let direction = normal[axis];
+            let neighbour_chunk = chunks.get(&(chunk.coords + normal));
             let mut mask = [BLOCK_AIR; CHUNK_LEN * CHUNK_LEN];
 
             for slice in 0..CHUNK_LEN {
+                let crosses_chunk_boundary = if direction > 0 {
+                    slice == CHUNK_LEN - 1
+                } else {
+                    slice == 0
+                };
                 mask.fill(BLOCK_AIR);
                 for v in 0..CHUNK_LEN {
                     for u in 0..CHUNK_LEN {
@@ -188,10 +210,31 @@ impl ChunkMesh {
                         local[u_axis] = u as i32;
                         local[v_axis] = v as i32;
 
-                        let voxel = chunk.get_voxel(local).unwrap_or(BLOCK_AIR);
-                        if voxel != BLOCK_AIR
-                            && get_voxel_global(chunks, chunk.coords, local + normal) == BLOCK_AIR
-                        {
+                        let index = Chunk::coords_to_index(local);
+                        let voxel = chunk.voxels[index];
+                        if voxel == BLOCK_AIR {
+                            continue;
+                        }
+
+                        let neighbour_voxel = if crosses_chunk_boundary {
+                            neighbour_chunk.map_or(BLOCK_AIR, |neighbour| {
+                                let neighbour_index = if direction > 0 {
+                                    index - stride * (CHUNK_LEN - 1)
+                                } else {
+                                    index + stride * (CHUNK_LEN - 1)
+                                };
+                                neighbour.voxels[neighbour_index]
+                            })
+                        } else {
+                            let neighbour_index = if direction > 0 {
+                                index + stride
+                            } else {
+                                index - stride
+                            };
+                            chunk.voxels[neighbour_index]
+                        };
+
+                        if neighbour_voxel == BLOCK_AIR {
                             mask[v * CHUNK_LEN + u] = voxel;
                         }
                     }
@@ -303,32 +346,6 @@ fn unit_axis(axis: usize) -> IVec3 {
     direction
 }
 
-    // check neighbouring chunks for voxel at local_coords and return the voxel type, treating out-of-bounds as air
-    pub fn get_voxel_global(
-        chunks: &HashMap<IVec3, Arc<Chunk>>,
-        chunk_coords: IVec3,
-        local_coords: IVec3,
-    ) -> Voxel {
-        let mut target_chunk_coords: IVec3 = chunk_coords;
-        let mut target_local_coords: IVec3 = local_coords;
-
-        for i in 0..3 {
-            if target_local_coords[i] < 0 {
-                target_chunk_coords[i] -= 1;
-                target_local_coords[i] += CHUNK_LEN as i32;
-            } else if target_local_coords[i] >= CHUNK_LEN as i32 {
-                target_chunk_coords[i] += 1;
-                target_local_coords[i] -= CHUNK_LEN as i32;
-            }
-        }
-
-        if let Some(target_chunk) = chunks.get(&target_chunk_coords) { 
-            return target_chunk.get_voxel(target_local_coords).unwrap_or(BLOCK_AIR);
-        } else {
-            return BLOCK_AIR; // treat out-of-bounds as air
-        }
-    }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,6 +359,21 @@ mod tests {
         assert!(first.generate_terrain(1234));
         assert!(second.generate_terrain(1234));
         assert_eq!(first.voxels, second.voxels);
+    }
+
+    #[test]
+    fn cached_terrain_heights_match_direct_generation() {
+        let coords = IVec3::new(-3, 2, 5);
+        let seed = 9876;
+        let heights = terrain_heights_for_chunk(coords.x, coords.z, seed);
+        let mut cached = Chunk::new(coords);
+        let mut direct = Chunk::new(coords);
+
+        assert_eq!(
+            cached.generate_terrain_with_heights(&heights),
+            direct.generate_terrain(seed)
+        );
+        assert_eq!(cached.voxels, direct.voxels);
     }
 
     #[test]
@@ -359,19 +391,30 @@ mod tests {
 
     #[test]
     fn mesh_hides_faces_between_adjacent_chunks() {
-        let mut left = Chunk::new(IVec3::ZERO);
-        left.set_voxel(IVec3::new(15, 1, 1), BLOCK_STONE);
-        let mut right = Chunk::new(IVec3::X);
-        right.set_voxel(IVec3::new(0, 1, 1), BLOCK_STONE);
+        let adjacent_voxels = [
+            (IVec3::X, IVec3::new(15, 8, 8), IVec3::new(0, 8, 8)),
+            (-IVec3::X, IVec3::new(0, 8, 8), IVec3::new(15, 8, 8)),
+            (IVec3::Y, IVec3::new(8, 15, 8), IVec3::new(8, 0, 8)),
+            (-IVec3::Y, IVec3::new(8, 0, 8), IVec3::new(8, 15, 8)),
+            (IVec3::Z, IVec3::new(8, 8, 15), IVec3::new(8, 8, 0)),
+            (-IVec3::Z, IVec3::new(8, 8, 0), IVec3::new(8, 8, 15)),
+        ];
 
-        let mut chunks = HashMap::new();
-        chunks.insert(left.coords, Arc::new(left.clone()));
-        chunks.insert(right.coords, Arc::new(right));
+        for (normal, local, neighbour_local) in adjacent_voxels {
+            let mut chunk = Chunk::new(IVec3::ZERO);
+            chunk.set_voxel(local, BLOCK_STONE);
+            let mut neighbour = Chunk::new(normal);
+            neighbour.set_voxel(neighbour_local, BLOCK_STONE);
 
-        let mut mesh = ChunkMesh::new();
-        mesh.build_mesh(&left, &chunks);
+            let mut chunks = HashMap::new();
+            chunks.insert(chunk.coords, Arc::new(chunk.clone()));
+            chunks.insert(neighbour.coords, Arc::new(neighbour));
 
-        assert_eq!(mesh.indices.len(), 30);
+            let mut mesh = ChunkMesh::new();
+            mesh.build_mesh(&chunk, &chunks);
+
+            assert_eq!(mesh.indices.len(), 30, "face between {normal:?} chunks");
+        }
     }
 
     #[test]
